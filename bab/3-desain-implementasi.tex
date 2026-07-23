@@ -1,456 +1,450 @@
-    \chapter{DESAIN DAN IMPLEMENTASI}
-    \label{chap:desainimplementasi}
+\chapter{DESAIN DAN IMPLEMENTASI}
+\label{chap:desainimplementasi}
 
-    Bab ini menguraikan rancangan arsitektur orkestrasi sistem SAKAI. Rancangan ini disusun secara berlapis untuk mengintegrasikan seluruh komponen layanan \textit{Large Language Model} (LLM) \textit{self-hosted} menjadi satu kesatuan yang padu dan dapat direplikasi Keseluruhan arsitektur ini diilustrasikan pada Gambar \ref{fig:sakai-blueprint}.
+Bab ini menguraikan rancangan arsitektur orkestrasi sistem SAKAI. Rancangan ini disusun secara berlapis untuk mengintegrasikan seluruh komponen layanan \textit{Large Language Model} (LLM) \textit{self-hosted} menjadi satu kesatuan yang padu dan dapat direplikasi. Keseluruhan arsitektur ini diilustrasikan pada Gambar \ref{fig:sakai-blueprint}.
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=0.7\textwidth]{gambar/Bab 3/Diagram.png}
-        \caption{Rancangan Arsitektur Orkestrasi Sistem SAKAI}
-        \label{fig:sakai-blueprint}
-    \end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\textwidth]{gambar/Bab 3/Diagram.png}
+  \caption{Rancangan Arsitektur Orkestrasi Sistem SAKAI}
+  \label{fig:sakai-blueprint}
+\end{figure}
 
-    Setiap keputusan desain dalam arsitektur ini disusun untuk menjawab tiga dimensi tantangan yang telah dirumuskan pada Bab I. Tantangan tersebut meliputi pemeliharaan stabilitas pada infrastruktur \textit{consumer-grade} yang tidak elastis, peningkatan akurasi melalui integrasi \textit{pipeline} \textit{Retrieval-Augmented Generation} (RAG), serta ketahanan sistem melalui mekanisme kendali trafik. Seluruh parameter teknis empiris, seperti konfigurasi alokasi daya GPU dan batas kapasitas antrean, tidak ditentukan secara acak. Parameter-parameter tersebut ditetapkan berdasarkan proses validasi dan pengujian yang dipaparkan lebih lanjut pada Bab IV.
+Setiap keputusan desain dalam arsitektur ini disusun untuk menjawab tiga dimensi tantangan yang telah dirumuskan pada Bab I. Tantangan tersebut meliputi pemeliharaan stabilitas pada infrastruktur \textit{consumer-grade} yang tidak elastis, peningkatan akurasi melalui integrasi \textit{pipeline} \textit{Retrieval-Augmented Generation} (RAG), serta ketahanan sistem melalui mekanisme kendali trafik. Seluruh parameter teknis empiris, seperti konfigurasi alokasi daya GPU dan batas kapasitas antrean, tidak ditentukan secara acak. Parameter-parameter tersebut ditetapkan berdasarkan proses validasi dan pengujian yang dipaparkan lebih lanjut pada Bab IV.
 
-    % ============================================================
-    \section{Spesifikasi Infrastruktur}
-    \label{sec:spesifikasi}
-    % ============================================================
+% ============================================================
+\section{Spesifikasi Infrastruktur}
+\label{sec:spesifikasi}
+% ============================================================
 
-    Rancangan sistem ini difokuskan untuk beroperasi dengan mengoptimalkan ketersediaan aset komputasi lokal yang sudah ada (\textit{repurposed hardware}). Pengujian dan implementasi sistem dieksekusi menggunakan perangkat keras komoditas (\textit{commodity hardware}) dengan spesifikasi tingkat konsumen (\textit{consumer-grade}) seperti yang dirangkum pada Tabel \ref{tab:spesifikasi_hardware}. Keterbatasan infrastruktur khususnya pada penggunaan CPU generasi lama serta ketergantungan pada satu unit GPU yang tidak elastis untuk dikembangkan secara horizontal (\textit{scale-out}) menjadi landasan krusial di balik perancangan mekanisme orkestrasi yang dipaparkan pada bab ini.
+Rancangan sistem ini difokuskan untuk beroperasi dengan mengoptimalkan ketersediaan aset komputasi lokal yang sudah ada (\textit{repurposed hardware}). Pengujian dan implementasi sistem dieksekusi menggunakan perangkat keras komoditas (\textit{commodity hardware}) dengan spesifikasi tingkat konsumen (\textit{consumer-grade}) seperti yang dirangkum pada Tabel \ref{tab:spesifikasi_hardware}. Keterbatasan infrastruktur khususnya pada penggunaan CPU generasi lama serta ketergantungan pada satu unit GPU yang tidak elastis untuk dikembangkan secara horizontal (\textit{scale-out}) menjadi landasan krusial di balik perancangan mekanisme orkestrasi yang dipaparkan pada bab ini.
 
-    \begin{table}[H]
-        \centering
-        \caption{Spesifikasi Perangkat Keras Host SAKAI}
-        \label{tab:spesifikasi_hardware}
-        \begin{tabular}{@{} p{0.3\columnwidth} p{0.6\columnwidth} @{}}
-        \toprule
-        \textbf{Komponen} & \textbf{Spesifikasi} \\ 
-        \midrule
-        Prosesor (CPU) & Intel Core i3-7100 (2 Cores / 4 Threads, 3.90 GHz) \\ \addlinespace
-        Memori (RAM) Total & 32 GB DDR4 \\ \addlinespace
-        Penyimpanan (\textit{Storage}) & SSD 500 GB \\ \addlinespace
-        Kartu Grafis (GPU) & NVIDIA RTX 2080 Ti 11 GB \\ \addlinespace
-        Catu Daya (PSU) & Enermax Triathlor Eco 1000W \\ 
-        \bottomrule
-        \end{tabular}
-    \end{table}
-    % ============================================================
-    \section{Lapisan Virtualisasi dan Hyperconverged Infrastructure}
-    \label{sec:virtualisasi}
-    % ============================================================
+\begin{table}[H]
+  \centering
+  \caption{Spesifikasi Perangkat Keras Host SAKAI}
+  \label{tab:spesifikasi_hardware}
+  \begin{tabular}{@{} p{0.3\columnwidth} p{0.6\columnwidth} @{}}
+    \toprule
+    \textbf{Komponen} & \textbf{Spesifikasi} \\ 
+    \midrule
+    Prosesor (CPU) & Intel Core i3-7100 (2 Cores / 4 Threads, 3.90 GHz) \\ \addlinespace
+    Memori (RAM) Total & 32 GB DDR4 \\ \addlinespace
+    Penyimpanan (\textit{Storage}) & SSD 500 GB \\ \addlinespace
+    Kartu Grafis (GPU) & NVIDIA RTX 2080 Ti 11 GB \\ \addlinespace
+    Catu Daya (PSU) & Enermax Triathlor Eco 1000W \\ 
+    \bottomrule
+  \end{tabular}
+\end{table}
 
-    Lapisan pertama dalam rancangan arsitektur SAKAI adalah lapisan virtualisasi. Pada arsitektur ini, virtualisasi tidak sekadar menyediakan fondasi isolasi komputasi, melainkan bertindak sebagai Orkestrator Infrastruktur tingkat rendah (\textit{Infrastructure Orchestrator}) yang memanajemen dan mendelegasikan sumber daya perangkat keras bagi seluruh ekosistem layanan Docker di atasnya.
+% ============================================================
+\section{Lapisan Virtualisasi dan Hyperconverged Infrastructure}
+\label{sec:virtualisasi}
+% ============================================================
 
-    % ------------------------------------------------------------
-    \subsection{Orkestrasi Isolasi Beban Kerja (Separation of Concerns)}
-    \label{subsec:orkestrasi_isolasi}
-    % ------------------------------------------------------------
+Lapisan pertama dalam rancangan arsitektur SAKAI adalah lapisan virtualisasi. Pada arsitektur ini, virtualisasi tidak sekadar menyediakan fondasi isolasi komputasi, melainkan bertindak sebagai Orkestrator Infrastruktur tingkat rendah (\textit{Infrastructure Orchestrator}) yang memanajemen dan mendelegasikan sumber daya perangkat keras bagi seluruh ekosistem layanan Docker di atasnya.
 
-    Infrastruktur dasar dibangun di atas Proxmox VE (\textit{bare-metal}) yang difungsikan sebagai platform \textit{Hyperconverged Infrastructure} (HCI). Pendekatan HCI digunakan untuk mengorkestrasikan komputasi, penyimpanan, dan jaringan ke dalam satu titik kendali terpusat. Keputusan arsitektural pertama yang dilakukan oleh Proxmox adalah melakukan dekonstruksi dan isolasi beban kerja menjadi dua entitas yang terpisah secara logis (Gambar \ref{fig:proxmox_tree}).
+% ------------------------------------------------------------
+\subsection{Orkestrasi Isolasi Beban Kerja (Separation of Concerns)}
+\label{subsec:orkestrasi_isolasi}
+% ------------------------------------------------------------
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=0.5\textwidth]{gambar/Bab 3/Screenshot 2026-07-17 102442.png} 
-        \caption{Pemisahan entitas komputasi pada \textit{Tree View} Proxmox VE}
-        \label{fig:proxmox_tree}
-    \end{figure}
+Infrastruktur dasar dibangun di atas Proxmox VE (\textit{bare-metal}) yang difungsikan sebagai platform \textit{Hyperconverged Infrastructure} (HCI). Pendekatan HCI digunakan untuk mengorkestrasikan komputasi, penyimpanan, dan jaringan ke dalam satu titik kendali terpusat. Keputusan arsitektural pertama yang dilakukan oleh Proxmox adalah melakukan dekonstruksi dan isolasi beban kerja menjadi dua entitas yang terpisah secara logis (Gambar \ref{fig:proxmox_tree}).
 
-    Bentuk orkestrasi isolasi ini dibagi menjadi dua lingkungan eksekusi dengan peran yang spesifik:
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.5\textwidth]{gambar/Bab 3/Screenshot 2026-07-17 102442.png} 
+  \caption{Pemisahan entitas komputasi pada \textit{Tree View} Proxmox VE}
+  \label{fig:proxmox_tree}
+\end{figure}
 
-    \textbf{1. Orkestrasi Lapisan Jaringan melalui Linux Container (CT)} \\
-    Titik masuk jaringan publik (\textit{public ingress}) diisolasi ke dalam CT berbasis Ubuntu (ID: 101) yang bertugas menjalankan daemon \cloudflared{}. Konfigurasi Proxmox secara eksplisit membatasi sumber daya CT ini agar sangat efisien, yaitu hanya menggunakan 1 \textit{Core} CPU dan 512 MB RAM (Gambar \ref{fig:proxmox_ct_resources}). Karena CT berbagi \textit{kernel} dengan sistem \textit{host}, orkestrasi ini menghilangkan \textit{overhead} virtualisasi OS, sehingga proses pemulihan (\textit{restart}) terowongan jaringan dapat dilakukan dalam hitungan detik.
+Bentuk orkestrasi isolasi ini dibagi menjadi dua lingkungan eksekusi dengan peran yang spesifik:
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/Screenshot 2026-07-17 102603.png} 
-        \caption{Konfigurasi efisiensi sumber daya pada LXC Cloudflare}
-        \label{fig:proxmox_ct_resources}
-    \end{figure}
+\textbf{1. Orkestrasi Lapisan Jaringan melalui Linux Container (CT)} \\
+Titik masuk jaringan publik (\textit{public ingress}) diisolasi ke dalam CT berbasis Ubuntu (ID: 101) yang bertugas menjalankan daemon \cloudflared{}. Konfigurasi Proxmox secara eksplisit membatasi sumber daya CT ini agar sangat efisien, yaitu hanya menggunakan 1 \textit{Core} CPU dan 512 MB RAM (Gambar \ref{fig:proxmox_ct_resources}). Karena CT berbagi \textit{kernel} dengan sistem \textit{host}, orkestrasi ini menghilangkan \textit{overhead} virtualisasi OS, sehingga proses pemulihan (\textit{restart}) terowongan jaringan dapat dilakukan dalam hitungan detik.
 
-    \textbf{2. Orkestrasi Lapisan Komputasi AI melalui Virtual Machine (VM)} \\
-    Beban kerja utama AI dialokasikan ke dalam VM (ID: 100). Berbeda dengan CT, VM ini diberikan \textit{kernel} Linux yang utuh dan independen, memori sebesar 20 GB, dan instruksi set prosesor mode \texttt{host} (Gambar \ref{fig:proxmox_vm_hardware}). 
-    
-    Dampak terhadap keseluruhan arsitektur orkestrasi: Pemisahan ini menciptakan arsitektur \textit{decoupling} (pemutusan ketergantungan) yang krusial. Jika terjadi serangan \textit{DDoS} atau kerusakan pada \textit{gateway} Cloudflare, CT dapat dimatikan atau di-\textit{restart} tanpa mendisrupsi operasi Docker Compose di dalam VM. Sebaliknya, ketersediaan \textit{kernel} utuh pada VM memampukan Docker Compose di Layer 2 untuk melakukan orkestrasinya sendiri (\textit{cgroups} dan jaringan antar-kontainer) tanpa campur tangan dari Proxmox.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/Screenshot 2026-07-17 102603.png} 
+  \caption{Konfigurasi efisiensi sumber daya pada LXC Cloudflare}
+  \label{fig:proxmox_ct_resources}
+\end{figure}
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/Screenshot 2026-07-17 102532.png} 
-        \caption{Konfigurasi perangkat keras dan parameter pendelegasian GPU pada VM}
-        \label{fig:proxmox_vm_hardware}
-    \end{figure}
+\textbf{2. Orkestrasi Lapisan Komputasi AI melalui Virtual Machine (VM)} \\
+Beban kerja utama AI dialokasikan ke dalam VM (ID: 100). Berbeda dengan CT, VM ini diberikan \textit{kernel} Linux yang utuh dan independen, memori sebesar 20 GB, dan instruksi set prosesor mode \texttt{host} (Gambar \ref{fig:proxmox_vm_hardware}). 
 
-    % ------------------------------------------------------------
-    \subsection{Orkestrasi Pendelegasian Perangkat Keras (GPU Passthrough)}
-    \label{subsec:gpupassthrough}
-    % ------------------------------------------------------------
+Dampak terhadap keseluruhan arsitektur orkestrasi: Pemisahan ini menciptakan arsitektur \textit{decoupling} (pemutusan ketergantungan) yang krusial. Jika terjadi serangan \textit{DDoS} atau kerusakan pada \textit{gateway} Cloudflare, CT dapat dimatikan atau di-\textit{restart} tanpa mendisrupsi operasi Docker Compose di dalam VM. Sebaliknya, ketersediaan \textit{kernel} utuh pada VM memampukan Docker Compose di Layer 2 untuk melakukan orkestrasinya sendiri (\textit{cgroups} dan jaringan antar-kontainer) tanpa campur tangan dari Proxmox.
 
-    Tantangan terbesar dalam virtualisasi \textit{Large Language Model} (LLM) adalah penyumbatan (\textit{bottleneck}) performa akibat emulasi perangkat keras. Untuk mengatasi hal ini, Proxmox mengorkestrasikan pendelegasian batas perangkat keras (\textit{Hardware Boundary Delegation}) menggunakan fitur IOMMU melalui teknik PCIe \textit{Passthrough}.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/Screenshot 2026-07-17 102532.png} 
+  \caption{Konfigurasi perangkat keras dan parameter pendelegasian GPU pada VM}
+  \label{fig:proxmox_vm_hardware}
+\end{figure}
 
-    Berdasarkan konfigurasi pada Gambar \ref{fig:proxmox_vm_hardware}, Proxmox diinstruksikan untuk menggunakan tipe mesin \texttt{q35} dan antarmuka \textit{firmware} \texttt{OVMF (UEFI)}. Kedua parameter konfigurasi Proxmox ini merupakan prasyarat mutlak yang memungkinkan penyuntikan parameter \textit{PCI Device} (\texttt{hostpci0}). Melalui konfigurasi ini, Proxmox mengisolasi GPU NVIDIA RTX 2080 Ti dari sistem \textit{host} (menggunakan modul \texttt{vfio-pci}), dan menyerahkan jalur komunikasi PCIe tersebut secara eksklusif ke dalam VM.
+% ------------------------------------------------------------
+\subsection{Orkestrasi Pendelegasian Perangkat Keras (GPU Passthrough)}
+\label{subsec:gpupassthrough}
+% ------------------------------------------------------------
 
-    Integritas orkestrasi tingkat perangkat keras ini divalidasi melalui utilitas \texttt{lspci} pada sisi \textit{host} (Gambar \ref{fig:lspci_host}) yang membuktikan kebutaan Proxmox terhadap GPU, dan utilitas \texttt{nvidia-smi} pada sisi \textit{guest} (Gambar \ref{fig:nvidia_smi_guest}) yang mengonfirmasi pengambilalihan VRAM secara penuh.
+Tantangan terbesar dalam virtualisasi \textit{Large Language Model} (LLM) adalah penyumbatan (\textit{bottleneck}) performa akibat emulasi perangkat keras. Untuk mengatasi hal ini, Proxmox mengorkestrasikan pendelegasian batas perangkat keras (\textit{Hardware Boundary Delegation}) menggunakan fitur IOMMU melalui teknik PCIe \textit{Passthrough}.
 
-    % [Catatan: Gambar lspci_host dan nvidia_smi_guest tetap menggunakan format lamamu di bawah ini]
-    
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/ss-lspci.png}
-        \caption{Verifikasi \textit{driver} \texttt{vfio-pci} pada antarmuka PCIe Proxmox}
-        \label{fig:lspci_host}
-    \end{figure}
+Berdasarkan konfigurasi pada Gambar \ref{fig:proxmox_vm_hardware}, Proxmox diinstruksikan untuk menggunakan tipe mesin \texttt{q35} dan antarmuka \textit{firmware} \texttt{OVMF (UEFI)}. Kedua parameter konfigurasi Proxmox ini merupakan prasyarat mutlak yang memungkinkan penyuntikan parameter \textit{PCI Device} (\texttt{hostpci0}). Melalui konfigurasi ini, Proxmox mengisolasi GPU NVIDIA RTX 2080 Ti dari sistem \textit{host} (menggunakan modul \texttt{vfio-pci}), dan menyerahkan jalur komunikasi PCIe tersebut secara eksklusif ke dalam VM.
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/ss-nvidia-smi.png}
-        \caption{Verifikasi inisialisasi GPU pada VM menggunakan \texttt{nvidia-smi}}
-        \label{fig:nvidia_smi_guest}
-    \end{figure}
+Integritas orkestrasi tingkat perangkat keras ini divalidasi melalui utilitas \texttt{lspci} pada sisi \textit{host} (Gambar \ref{fig:lspci_host}) yang membuktikan kebutaan Proxmox terhadap GPU, dan utilitas \texttt{nvidia-smi} pada sisi \textit{guest} (Gambar \ref{fig:nvidia_smi_guest}) yang mengonfirmasi pengambilalihan VRAM secara penuh.
 
-    Dampak terhadap keseluruhan arsitektur orkestrasi: Keberhasilan Proxmox dalam mengorkestrasikan \textit{passthrough} ini menghasilkan dua dampak struktural bagi lapisan di atasnya:
-    \begin{enumerate}
-        \item Pemberdayaan Orkestrasi Docker (\textit{Enabling Layer 2}): Karena VM mendeteksi keberadaan GPU secara fisik, Docker Compose di dalam VM dapat langsung mereservasi akselerator tersebut secara deklaratif menggunakan \textit{NVIDIA Container Toolkit}. Hal ini memampukan Ollama untuk mengeksekusi komputasi matriks dengan performa yang ekuivalen dengan \textit{bare-metal}.
-        \item Isolasi Kegagalan (\textit{Fault Containment}): Jika terjadi \textit{Out-of-Memory} (OOM) pada VRAM saat mengevaluasi dokumen RAG yang terlalu masif, kegagalan fatal (\textit{kernel panic}) hanya akan menumbangkan VM tersebut. Mesin induk Proxmox dan CT \textit{gateway} jaringan akan tetap stabil karena batas kegagalan perangkat keras telah diisolasi.
-    \end{enumerate}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/ss-lspci.png}
+  \caption{Verifikasi \textit{driver} \texttt{vfio-pci} pada antarmuka PCIe Proxmox}
+  \label{fig:lspci_host}
+\end{figure}
 
-    % ------------------------------------------------------------
-    \subsection{Manajemen Backup dan Retensi}
-    \label{subsec:backup}
-    % ------------------------------------------------------------
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/ss-nvidia-smi.png}
+  \caption{Verifikasi inisialisasi GPU pada VM menggunakan \texttt{nvidia-smi}}
+  \label{fig:nvidia_smi_guest}
+\end{figure}
 
-    Sebagai pelengkap perlindungan infrastruktur, Proxmox mengorkestrasikan keandalan sistem (\textit{disaster recovery}) melalui fitur bawaan \textit{Backup Job}. Proses pencadangan VM utama dijadwalkan setiap hari Minggu pukul 01.00 untuk menghindari disrupsi operasional. Sebagai mitigasi terhadap kapasitas SSD lokal yang terbatas (500 GB), siklus retensi dikonfigurasi pada batas absolut (\textit{Keep Last} = 1) untuk mencegah kegagalan akibat \textit{storage exhaustion} sekaligus menggaransi titik pemulihan sistem yang paling deterministik (Gambar \ref{fig:proxmox_backup}).
+Dampak terhadap keseluruhan arsitektur orkestrasi: Keberhasilan Proxmox dalam mengorkestrasikan \textit{passthrough} ini menghasilkan dua dampak struktural bagi lapisan di atasnya:
+\begin{enumerate}
+  \item Pemberdayaan Orkestrasi Docker (\textit{Enabling Layer 2}): Karena VM mendeteksi keberadaan GPU secara fisik, Docker Compose di dalam VM dapat langsung mereservasi akselerator tersebut secara deklaratif menggunakan \textit{NVIDIA Container Toolkit}. Hal ini memampukan Ollama untuk mengeksekusi komputasi matriks dengan performa yang ekuivalen dengan \textit{bare-metal}.
+  \item Isolasi Kegagalan (\textit{Fault Containment}): Jika terjadi \textit{Out-of-Memory} (OOM) pada VRAM saat mengevaluasi dokumen RAG yang terlalu masif, kegagalan fatal (\textit{kernel panic}) hanya akan menumbangkan VM tersebut. Mesin induk Proxmox dan CT \textit{gateway} jaringan akan tetap stabil karena batas kegagalan perangkat keras telah diisolasi.
+\end{enumerate}
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/ss-backup-job.png}
-        \caption{Konfigurasi \textit{Automated Backup Job} pada Proxmox VE}
-        \label{fig:proxmox_backup}
-    \end{figure}
+% ------------------------------------------------------------
+\subsection{Manajemen Backup dan Retensi}
+\label{subsec:backup}
+% ------------------------------------------------------------
 
-    % ============================================================
-    \section{Lapisan Orkestrasi Kontainer}
-    \label{sec:kontainer}
-    % ============================================================
+Sebagai pelengkap perlindungan infrastruktur, Proxmox mengorkestrasikan keandalan sistem (\textit{disaster recovery}) melalui fitur bawaan \textit{Backup Job}. Proses pencadangan VM utama dijadwalkan setiap hari Minggu pukul 01.00 untuk menghindari disrupsi operasional. Sebagai mitigasi terhadap kapasitas SSD lokal yang terbatas (500 GB), siklus retensi dikonfigurasi pada batas absolut (\textit{Keep Last} = 1) untuk mencegah kegagalan akibat \textit{storage exhaustion} sekaligus menggaransi titik pemulihan sistem yang paling deterministik (Gambar \ref{fig:proxmox_backup}).
 
-    Lapisan kedua dalam rancangan arsitektur SAKAI adalah lapisan orkestrasi kontainer. Lapisan ini berfungsi untuk mendefinisikan batas isolasi antar-layanan, memetakan dependensi komponen, dan mengatur strategi alokasi sumber daya secara spesifik di dalam lingkungan VM Ubuntu.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/ss-backup-job.png}
+  \caption{Konfigurasi \textit{Automated Backup Job} pada Proxmox VE}
+  \label{fig:proxmox_backup}
+\end{figure}
 
-    % ------------------------------------------------------------
-    \subsection{Docker Compose sebagai Orkestrator}
-    \label{subsec:keputusan_docker}
-    % ------------------------------------------------------------
+% ============================================================
+\section{Lapisan Orkestrasi Kontainer}
+\label{sec:kontainer}
+% ============================================================
 
-    Seluruh komponen layanan AI pendukung sistem SAKAI dideploy sebagai \textit{container} Docker yang diorkestrasi secara terpusat menggunakan Docker Compose. Keputusan ini didasarkan pada tiga kebutuhan desain utama: portabilitas lingkungan yang memungkinkan rancangan ini direplikasi, kemudahan pembaruan (\textit{rolling update}) komponen individual tanpa menginterupsi layanan lain, serta kapabilitas untuk mendefinisikan dependensi dan persistensi data (melalui \textit{Docker Volumes}) secara deklaratif di dalam satu berkas konfigurasi tunggal.
+Lapisan kedua dalam rancangan arsitektur SAKAI adalah lapisan orkestrasi kontainer. Lapisan ini berfungsi untuk mendefinisikan batas isolasi antar-layanan, memetakan dependensi komponen, dan mengatur strategi alokasi sumber daya secara spesifik di dalam lingkungan VM Ubuntu.
 
-    Docker Compose secara spesifik dipilih dibandingkan solusi orkestrasi klaster berskala besar seperti Kubernetes karena kesesuaiannya dengan topologi \textit{single-node}. Kubernetes dirancang secara inheren untuk orkestrasi \textit{multi-node} dan terdistribusi, sehingga akan menghasilkan \textit{overhead} komputasi dan kompleksitas manajemen yang tidak proporsional jika dipaksakan berjalan pada infrastruktur komoditas dengan sumber daya yang sangat terbatas.
+% ------------------------------------------------------------
+\subsection{Docker Compose sebagai Orkestrator}
+\label{subsec:keputusan_docker}
+% ------------------------------------------------------------
 
-    % ------------------------------------------------------------
-    \subsection{Integrasi NVIDIA Container Toolkit}
-    \label{subsec:nvidia_container}
-    % ------------------------------------------------------------
-    
-    Agar \textit{container} Docker dapat memanfaatkan akselerasi perangkat keras untuk proses inferensi LLM, orkestrasi ini mengintegrasikan \textit{NVIDIA Container Toolkit}. Komponen ini bertindak sebagai jembatan yang mengekspos GPU NVIDIA RTX 2080 Ti dari level OS \textit{guest} langsung ke dalam lingkungan \textit{container} layanan (seperti Ollama). Tanpa lapisan integrasi ini, batas isolasi Docker akan memblokir akses ke \textit{driver} CUDA, sehingga eksekusi model AI akan membebani CPU dan menggagalkan seluruh strategi optimasi perangkat keras yang telah dirancang pada lapisan virtualisasi.
+Seluruh komponen layanan AI pendukung sistem SAKAI dideploy sebagai \textit{container} Docker yang diorkestrasi secara terpusat menggunakan Docker Compose. Keputusan ini didasarkan pada tiga kebutuhan desain utama: portabilitas lingkungan yang memungkinkan rancangan ini direplikasi, kemudahan pembaruan (\textit{rolling update}) komponen individual tanpa menginterupsi layanan lain, serta kapabilitas untuk mendefinisikan dependensi dan persistensi data (melalui \textit{Docker Volumes}) secara deklaratif di dalam satu berkas konfigurasi tunggal.
 
-    % ------------------------------------------------------------
-    \subsection{Komposisi Layanan dalam Stack}
-    \label{subsec:komposisi_layanan}
-    % ------------------------------------------------------------
+Docker Compose secara spesifik dipilih dibandingkan solusi orkestrasi klaster berskala besar seperti Kubernetes karena kesesuaiannya dengan topologi \textit{single-node}. Kubernetes dirancang secara inheren untuk orkestrasi \textit{multi-node} dan terdistribusi, sehingga akan menghasilkan \textit{overhead} komputasi dan kompleksitas manajemen yang tidak proporsional jika dipaksakan berjalan pada infrastruktur komoditas dengan sumber daya yang sangat terbatas.
 
-    Ekosistem orkestrasi di dalam VM dieksekusi melalui satu \textit{stack} Docker Compose yang terdiri dari sebelas layanan inti. Setiap layanan memiliki peran spesifik dan saling terisolasi namun terintegrasi secara deklaratif:
+% ------------------------------------------------------------
+\subsection{Integrasi NVIDIA Container Toolkit}
+\label{subsec:nvidia_container}
+% ------------------------------------------------------------
 
-    \begin{enumerate}
-        \item \textbf{Ollama} — Bertindak sebagai mesin inferensi (\textit{inference engine}) yang mengelola model Qwen dan mengambil alih akselerasi komputasi matriks ke GPU.
-        
-        \item \textbf{Chromadb} — \textit{Vector database} yang difungsikan sebagai penyimpan representasi \textit{embedding} dokumen pada \textit{pipeline} RAG. Dibandingkan solusi berbasis ekstensi seperti pgvector, Chroma dirancang khusus sebagai \textit{vector database} sehingga tidak memerlukan basis data relasional sebagai fondasi, menyederhanakan topologi infrastruktur secara keseluruhan.
-        
-        \item \textbf{Redis} — Penyimpanan data dalam memori (\textit{in-memory data store}) yang memegang dua fungsi : sebagai penyimpan konteks historis percakapan (\textit{chat memory}) dan sebagai alat kendali trafik \textit{real-time} untuk mengatur antrean dan pembatasan laju permintaan (\textit{rate limiting}).
-        
-        \item \textbf{n8n} — Platform automasi alur kerja (\textit{workflow automation}) yang beroperasi sebagai otak orkestrasi logika bisnis. Layanan ini menjembatani aliran data antara antarmuka pengguna, pencarian basis data vektor, dan eksekusi \textit{prompt} pada mesin inferensi.
-        
-        \item \textbf{Nginx Proxy Manager (NPM)} — Bertindak sebagai \textit{reverse proxy} internal yang menggantikan konfigurasi peladen web statis. NPM memegang kendali distribusi trafik dari lapisan jaringan menuju masing-masing layanan secara dinamis berbasis antarmuka grafis, sekaligus menyederhanakan manajemen sertifikat keamanan.
-        
-        \item \textbf{Portainer} — Platform manajemen \textit{container} berbasis GUI yang memberikan lapisan observabilitas dan kendali operasional terhadap seluruh \textit{life-cycle} layanan di dalam ekosistem Docker.
-        
-        \item \textbf{Prometheus} — Metrik kolektor berbasis model \textit{pull} yang merekam data kesehatan infrastruktur secara \textit{time-series}, mencakup indikator krusial seperti utilisasi VRAM, konsumsi daya GPU, dan latensi respons model.
-        
-        \item \textbf{Grafana} — \textit{Dashboard} visualisasi interaktif yang mengonsumsi data dari Prometheus, difungsikan sebagai instrumen observabilitas selama fase pengujian dan validasi sistem berlangsung.
+Agar \textit{container} Docker dapat memanfaatkan akselerasi perangkat keras untuk proses inferensi LLM, orkestrasi ini mengintegrasikan \textit{NVIDIA Container Toolkit}. Komponen ini bertindak sebagai jembatan yang mengekspos GPU NVIDIA RTX 2080 Ti dari level OS \textit{guest} langsung ke dalam lingkungan \textit{container} layanan (seperti Ollama). Tanpa lapisan integrasi ini, batas isolasi Docker akan memblokir akses ke \textit{driver} CUDA, sehingga eksekusi model AI akan membebani CPU dan menggagalkan seluruh strategi optimasi perangkat keras yang telah dirancang pada lapisan virtualisasi.
 
-        \item \textbf{NVIDIA DCGM Exporter} — Layanan \textit{exporter} independen yang bertugas mengekstraksi metrik perangkat keras tingkat rendah dari GPU RTX 2080 Ti (seperti konsumsi daya, suhu, dan utilisasi VRAM), kemudian mengekspos data tersebut ke dalam format yang dapat dikonsumsi oleh Prometheus.
+% ------------------------------------------------------------
+\subsection{Komposisi Layanan dalam Stack}
+\label{subsec:komposisi_layanan}
+% ------------------------------------------------------------
 
-        \item \textbf{GOWA (Go WhatsApp API)} — Layanan gerbang komunikasi (\textit{messaging gateway}) berbasis bahasa pemrograman Go yang berfungsi sebagai antarmuka pemrograman aplikasi (API) tidak resmi untuk protokol WhatsApp. Layanan ini menjembatani lalu lintas pesan waktu nyata (\textit{real-time}) antara pengguna akhir di aplikasi WhatsApp dengan \textit{webhook} penerima pada lapisan orkestrasi n8n.
+Ekosistem orkestrasi di dalam VM dieksekusi melalui satu \textit{stack} Docker Compose yang terdiri dari sebelas layanan inti. Setiap layanan memiliki peran spesifik dan saling terisolasi namun terintegrasi secara deklaratif:
 
-        \item \textbf{Ingestion Website} — Sebuah layanan \textit{website} yang digunakan untuk melakukan \textit{ingestion} file ke dalam \textit{database}. File inilah yang nantinya akan digunakan dalam RAG sebagai sumber pengetahuan (\textit{knowlegde base}) dari \textit{chatbot} ini.
-    \end{enumerate}
+\begin{enumerate}
+  \item \textbf{Ollama} — Bertindak sebagai mesin inferensi (\textit{inference engine}) yang mengelola model Qwen dan mengambil alih akselerasi komputasi matriks ke GPU.
+  
+  \item \textbf{Chromadb} — \textit{Vector database} yang difungsikan sebagai penyimpan representasi \textit{embedding} dokumen pada \textit{pipeline} RAG. Dibandingkan solusi berbasis ekstensi seperti pgvector, Chroma dirancang khusus sebagai \textit{vector database} sehingga tidak memerlukan basis data relasional sebagai fondasi, menyederhanakan topologi infrastruktur secara keseluruhan.
+  
+  \item \textbf{Redis} — Penyimpanan data dalam memori (\textit{in-memory data store}) yang memegang dua fungsi : sebagai penyimpan konteks historis percakapan (\textit{chat memory}) dan sebagai alat kendali trafik \textit{real-time} untuk mengatur antrean dan pembatasan laju permintaan (\textit{rate limiting}).
+  
+  \item \textbf{n8n} — Platform automasi alur kerja (\textit{workflow automation}) yang beroperasi sebagai otak orkestrasi logika bisnis. Layanan ini menjembatani aliran data antara antarmuka pengguna, pencarian basis data vektor, dan eksekusi \textit{prompt} pada mesin inferensi.
+  
+  \item \textbf{Nginx Proxy Manager (NPM)} — Bertindak sebagai \textit{reverse proxy} internal yang menggantikan konfigurasi peladen web statis. NPM memegang kendali distribusi trafik dari lapisan jaringan menuju masing-masing layanan secara dinamis berbasis antarmuka grafis, sekaligus menyederhanakan manajemen sertifikat keamanan.
+  
+  \item \textbf{Portainer} — Platform manajemen \textit{container} berbasis GUI yang memberikan lapisan observabilitas dan kendali operasional terhadap seluruh \textit{life-cycle} layanan di dalam ekosistem Docker.
+  
+  \item \textbf{Prometheus} — Metrik kolektor berbasis model \textit{pull} yang merekam data kesehatan infrastruktur secara \textit{time-series}, mencakup indikator krusial seperti utilisasi VRAM, konsumsi daya GPU, dan latensi respons model.
+  
+  \item \textbf{Grafana} — \textit{Dashboard} visualisasi interaktif yang mengonsumsi data dari Prometheus, difungsikan sebagai instrumen observabilitas selama fase pengujian dan validasi sistem berlangsung.
 
-    Sebagai representasi dari standardisasi implementasi, Kode Sumber \ref{lst:compose_n8n} memperlihatkan parameter konfigurasi untuk layanan n8n. Pola deklaratif yang mengikat variabel lingkungan (\textit{environment variables}), eksposisi \textit{port}, serta \textit{persistent volumes} ini diterapkan secara konsisten pada seluruh layanan di dalam \textit{stack}.
+  \item \textbf{NVIDIA DCGM Exporter} — Layanan \textit{exporter} independen yang bertugas mengekstraksi metrik perangkat keras tingkat rendah dari GPU RTX 2080 Ti (seperti konsumsi daya, suhu, dan utilisasi VRAM), kemudian mengekspos data tersebut ke dalam format yang dapat dikonsumsi oleh Prometheus.
 
-    \begin{lstlisting}[language=bash, 
-        caption={Cuplikan Konfigurasi Docker Compose untuk Layanan n8n}, 
-        label={lst:compose_n8n}, frame=single, numbers=left]
-    n8n:
-        image: n8nio/n8n
-        container_name: n8n_app
-        restart: always
-        ports:
-        - "127.0.0.1:5678:5678"
-        environment:
-        - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
-        - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD}
-        - WEBHOOK_URL=${N8N_WEBHOOK_URL}
-        volumes:
-        - n8n_data:/home/node/.n8n
-        networks:
-        - chatbot-net
-    \end{lstlisting}
+  \item \textbf{GOWA (Go WhatsApp API)} — Layanan gerbang komunikasi (\textit{messaging gateway}) berbasis bahasa pemrograman Go yang berfungsi sebagai antarmuka pemrograman aplikasi (API) tidak resmi untuk protokol WhatsApp. Layanan ini menjembatani lalu lintas pesan waktu nyata (\textit{real-time}) antara pengguna akhir di aplikasi WhatsApp dengan \textit{webhook} penerima pada lapisan orkestrasi n8n.
 
-    Secara khusus, konfigurasi untuk layanan Ollama diatur dengan beberapa parameter optimasi tingkat lanjut guna mengakomodasi keterbatasan infrastruktur \textit{single-node consumer-grade}:
+  \item \textbf{Ingestion Website} — Sebuah layanan \textit{website} yang digunakan untuk melakukan \textit{ingestion} file ke dalam \textit{database}. File inilah yang nantinya akan digunakan dalam RAG sebagai sumber pengetahuan (\textit{knowlegde base}) dari \textit{chatbot} ini.
+\end{enumerate}
 
-    \begin{lstlisting}[language=bash, 
-        caption={Konfigurasi Parameter Optimasi Ollama pada Docker Compose}, 
-        label={lst:compose_ollama}, frame=single, numbers=left]
-    ollama:
-        image: ollama/ollama:latest
-        environment:
-        - OLLAMA_KEEP_ALIVE=-1
-        - OLLAMA_KV_CACHE_TYPE=q4_0
-        - OLLAMA_NUM_PARALLEL=1
-        - OLLAMA_MAX_LOADED_MODELS=2
-        - OLLAMA_FLASH_ATTENTION=1
-        deploy:
-        resources:
-            reservations:
-            devices:
-                - driver: nvidia
-                count: 1
-                capabilities: [gpu]
-    \end{lstlisting}
+Sebagai representasi dari standardisasi implementasi, Kode Sumber \ref{lst:compose_n8n} memperlihatkan parameter konfigurasi untuk layanan n8n. Pola deklaratif yang mengikat variabel lingkungan (\textit{environment variables}), eksposisi \textit{port}, serta \textit{persistent volumes} ini diterapkan secara konsisten pada seluruh layanan di dalam \textit{stack}.
 
-    Penetapan parameter \texttt{OLLAMA\_NUM\_PARALLEL=1} merupakan keputusan desain protektif yang memaksa antrean inferensi LLM dieksekusi secara sekuensial. Meskipun mengorbankan tingkat \textit{throughput} maksimal, pendekatan ini secara efektif mengamankan stabilitas VRAM dari potensi \textit{Out-of-Memory} (OOM). Optimasi lebih lanjut dicapai melalui \ollamakvcache{} yang digunakan untuk memotong jejak memori dari \textit{KV Cache}, dan \ollamaflash{} untuk mempercepat kalkulasi \textit{attention mechanism}. Terakhir, parameter \ollamakeepalive{} menginstruksikan sistem untuk menahan bobot model di dalam VRAM secara permanen, sebuah langkah yang meniadakan latensi \textit{cold-start} saat melayani kueri baru.
+\begin{lstlisting}[language=bash, 
+  caption={Cuplikan Konfigurasi Docker Compose untuk Layanan n8n}, 
+  label={lst:compose_n8n}, frame=single, numbers=left]
+n8n:
+  image: n8nio/n8n
+  container_name: n8n_app
+  restart: always
+  ports:
+    - "127.0.0.1:5678:5678"
+  environment:
+    - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+    - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD}
+    - WEBHOOK_URL=${N8N_WEBHOOK_URL}
+  volumes:
+    - n8n_data:/home/node/.n8n
+  networks:
+    - chatbot-net
+\end{lstlisting}
 
-    % ------------------------------------------------------------
-    \subsection{Observabilitas Sistem}
-    \label{subsec:observabilitas}
-    % ------------------------------------------------------------
+Secara khusus, konfigurasi untuk layanan Ollama diatur dengan beberapa parameter optimasi tingkat lanjut guna mengakomodasi keterbatasan infrastruktur \textit{single-node consumer-grade}:
 
-    Observabilitas diposisikan sebagai komponen yang tidak dapat dipisahakn dalam rancangan arsitektur ini. Ketersediaan visibilitas sistem secara \textit{real-time} merupakan prasyarat mutlak. Tanpa adanya telemetri kesehatan infrastruktur yang akurat, validasi stabilitas dan ketahanan sistem yang akan diuraikan pada Bab IV tidak dapat dibuktikan secara empiris.
+\begin{lstlisting}[language=bash, 
+  caption={Konfigurasi Parameter Optimasi Ollama pada Docker Compose}, 
+  label={lst:compose_ollama}, frame=single, numbers=left]
+ollama:
+  image: ollama/ollama:latest
+  environment:
+    - OLLAMA_KEEP_ALIVE=-1
+    - OLLAMA_KV_CACHE_TYPE=q4_0
+    - OLLAMA_NUM_PARALLEL=1
+    - OLLAMA_MAX_LOADED_MODELS=2
+    - OLLAMA_FLASH_ATTENTION=1
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: 1
+            capabilities: [gpu]
+\end{lstlisting}
 
-    Sistem pemantauan pada arsitektur SAKAI dibangun menggunakan Prometheus sebagai agregator metrik berbasis \textit{pull-model}, yang diintegrasikan dengan Grafana sebagai \textit{dashboard} visualisasi. Untuk menangkap data yang komprehensif, Prometheus dikonfigurasi untuk mengekstraksi metrik dari serangkaian \textit{exporter} yang beroperasi sebagai layanan terpisah di dalam ekosistem Docker Compose.
+Penetapan parameter \texttt{OLLAMA\_NUM\_PARALLEL=1} merupakan keputusan desain protektif yang memaksa antrean inferensi LLM dieksekusi secara sekuensial. Meskipun mengorbankan tingkat \textit{throughput} maksimal, pendekatan ini secara efektif mengamankan stabilitas VRAM dari potensi \textit{Out-of-Memory} (OOM). Optimasi lebih lanjut dicapai melalui \ollamakvcache{} yang digunakan untuk memotong jejak memori dari \textit{KV Cache}, dan \ollamaflash{} untuk mempercepat kalkulasi \textit{attention mechanism}. Terakhir, parameter \ollamakeepalive{} menginstruksikan sistem untuk menahan bobot model di dalam VRAM secara permanen, sebuah langkah yang meniadakan latensi \textit{cold-start} saat melayani kueri baru.
 
-    Metrik yang dipantau mencakup indikator kesehatan level \textit{host} (beban CPU dan utilisasi RAM), serta metrik akselerator perangkat keras tingkat rendah. Khusus untuk pemantauan GPU, arsitektur ini mengandalkan \textit{NVIDIA DCGM Exporter} guna merekam konsumsi daya (\textit{power draw}) dan tingkat penggunaan VRAM secara presisi. Sentralisasi seluruh telemetri ini ke dalam satu dasbor pemantauan visual dapat dilihat pada Gambar \ref{fig:grafana_dashboard}.
+% ------------------------------------------------------------
+\subsection{Observabilitas Sistem}
+\label{subsec:observabilitas}
+% ------------------------------------------------------------
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/ss-grafana.png}
-        \caption{Dasbor Pemantauan Observabilitas Sistem pada Grafana}
-        \label{fig:grafana_dashboard}
-    \end{figure}
+Observabilitas diposisikan sebagai komponen yang tidak dapat dipisahakn dalam rancangan arsitektur ini. Ketersediaan visibilitas sistem secara \textit{real-time} merupakan prasyarat mutlak. Tanpa adanya telemetri kesehatan infrastruktur yang akurat, validasi stabilitas dan ketahanan sistem yang akan diuraikan pada Bab IV tidak dapat dibuktikan secara empiris.
 
-    % ============================================================
-    \section{Lapisan Orkestrasi Alur Kerja (\textit{Workflow})}
-    \label{sec:workflow}
-    % ============================================================
+Sistem pemantauan pada arsitektur SAKAI dibangun menggunakan Prometheus sebagai agregator metrik berbasis \textit{pull-model}, yang diintegrasikan dengan Grafana sebagai \textit{dashboard} visualisasi. Untuk menangkap data yang komprehensif, Prometheus dikonfigurasi untuk mengekstraksi metrik dari serangkaian \textit{exporter} yang beroperasi sebagai layanan terpisah di dalam ekosistem Docker Compose.
 
-    Lapisan ketiga dalam rancangan arsitektur SAKAI adalah lapisan orkestrasi alur kerja (\textit{workflow}). Lapisan ini berfungsi sebagai pusat kendali lalu lintas data dan implementator logika sistem, yang digerakkan secara penuh oleh platform automasi \textit{node-based}, yaitu n8n.
+Metrik yang dipantau mencakup indikator kesehatan level \textit{host} (beban CPU dan utilisasi RAM), serta metrik akselerator perangkat keras tingkat rendah. Khusus untuk pemantauan GPU, arsitektur ini mengandalkan \textit{NVIDIA DCGM Exporter} guna merekam konsumsi daya (\textit{power draw}) dan tingkat penggunaan VRAM secara presisi. Sentralisasi seluruh telemetri ini ke dalam satu dasbor pemantauan visual dapat dilihat pada Gambar \ref{fig:grafana_dashboard}.
 
-    % ------------------------------------------------------------
-    \subsection{n8n sebagai Orkestrator Logika}
-    \label{subsec:keputusan_n8n}
-    % ------------------------------------------------------------
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/ss-grafana.png}
+  \caption{Dasbor Pemantauan Observabilitas Sistem pada Grafana}
+  \label{fig:grafana_dashboard}
+\end{figure}
 
-    Pemilihan n8n sebagai orkestrator utama didasarkan pada tiga kebutuhan desain esensial yang sulit diakomodasi melalui pengembangan \textit{backend} konvensional. Pertama, kapabilitas \textit{self-hosted} yang menjamin kedaulatan data (\textit{data sovereignty}) secara absolut. Kedua, ketersediaan antarmuka visual berbasis graf yang mengeliminasi redundansi penulisan kode dalam menyusun \textit{pipeline} RAG, sehingga secara signifikan memangkas waktu pengembangan dan kompleksitas pemeliharaan. Ketiga, dukungan ekosistem integrasi bawaan (\textit{native nodes}) yang memfasilitasi interkoneksi dengan Ollama, basis data PostgreSQL, Redis, serta antarmuka API komunikasi seperti WhatsApp.
+% ============================================================
+\section{Lapisan Orkestrasi Alur Kerja (\textit{Workflow})}
+\label{sec:workflow}
+% ============================================================
 
-    Lebih jauh lagi, keputusan ini dilandasi oleh perbandingan langsung terhadap layanan automasi \textit{Software-as-a-Service} (SaaS) berbasis \textit{cloud} seperti Zapier. Berbeda dengan layanan eksternal yang memaksakan pembatasan volume eksekusi bulanan dan mewajibkan transmisi data ke peladen pihak ketiga, implementasi n8n secara \textit{on-premise} meniadakan limitasi eksekusi buatan. Pendekatan ini memastikan seluruh riwayat percakapan dan informasi akademik mahasiswa tetap terisolasi dengan aman di dalam batas jaringan lokal, sebuah prasyarat keamanan dan privasi yang mutlak bagi sistem peladen institusi pendidikan.
+Lapisan ketiga dalam rancangan arsitektur SAKAI adalah lapisan orkestrasi alur kerja (\textit{workflow}). Lapisan ini berfungsi sebagai pusat kendali lalu lintas data dan implementator logika sistem, yang digerakkan secara penuh oleh platform automasi \textit{node-based}, yaitu n8n.
 
-    % ------------------------------------------------------------
-    \subsection{Alur Pemrosesan (Pipeline) Chatbot}
+% ------------------------------------------------------------
+\subsection{n8n sebagai Orkestrator Logika}
+\label{subsec:keputusan_n8n}
+% ------------------------------------------------------------
+
+Pemilihan n8n sebagai orkestrator utama didasarkan pada tiga kebutuhan desain esensial yang sulit diakomodasi melalui pengembangan \textit{backend} konvensional. Pertama, kapabilitas \textit{self-hosted} yang menjamin kedaulatan data (\textit{data sovereignty}) secara absolut. Kedua, ketersediaan antarmuka visual berbasis graf yang mengeliminasi redundansi penulisan kode dalam menyusun \textit{pipeline} RAG, sehingga secara signifikan memangkas waktu pengembangan dan kompleksitas pemeliharaan. Ketiga, dukungan ekosistem integrasi bawaan (\textit{native nodes}) yang memfasilitasi interkoneksi dengan Ollama, basis data PostgreSQL, Redis, serta antarmuka API komunikasi seperti WhatsApp.
+
+Lebih jauh lagi, keputusan ini dilandasi oleh perbandingan langsung terhadap layanan automasi \textit{Software-as-a-Service} (SaaS) berbasis \textit{cloud} seperti Zapier. Berbeda dengan layanan eksternal yang memaksakan pembatasan volume eksekusi bulanan dan mewajibkan transmisi data ke peladen pihak ketiga, implementasi n8n secara \textit{on-premise} meniadakan limitasi eksekusi buatan. Pendekatan ini memastikan seluruh riwayat percakapan dan informasi akademik mahasiswa tetap terisolasi dengan aman di dalam batas jaringan lokal, sebuah prasyarat keamanan dan privasi yang mutlak bagi sistem peladen institusi pendidikan.
+
+% ------------------------------------------------------------
+\subsection{Alur Pemrosesan (Pipeline) Chatbot}
 \label{subsec:pipeline_chatbot}
 % ------------------------------------------------------------
 
 \textit{Pipeline} chatbot dirancang sebagai jembatan interaksi waktu nyata (\textit{real-time}) antara antarmuka pengguna pada platform WhatsApp dengan mesin inferensi AI. Alur orkestrasi ini dibagi ke dalam tiga tahapan pemrosesan yang berurutan:
 
 \begin{enumerate}
-    \item \textbf{Penerimaan dan Validasi Pesan} — Pesan masuk (\textit{inbound message}) diterima melalui Webhook API yang terintegrasi dengan layanan \textit{Gateway} WhatsApp. Sebelum kueri diteruskan ke mesin AI, beban pesan diwajibkan melewati lapisan kendali trafik berbasis Redis guna mencegah eksploitasi dan beban berlebih (mekanisme operasional ini dibahas secara terperinci pada Sub-bab \ref{subsec:kendali_trafik}).
-    
-    \item \textbf{Eksekusi Agen AI (\textit{AI Agent})} — Kueri yang telah lolos validasi diteruskan ke \textit{node AI Agent}. Simpul ini mengorkestrasikan tiga subsistem krusial secara paralel: \textit{Ollama Chat Model} sebagai mesin penalaran logis, \textit{Redis Chat Memory} untuk melakukan injeksi konteks historis percakapan, serta \textit{SAKAI Knowledge Retriever} sebagai ekstensi \textit{pipeline} RAG untuk mengambil referensi faktual dari basis data vektor.
-    
-    \item \textbf{Penyaringan dan Pengiriman Respons} — Hasil generasi teks dari agen AI dilewatkan pada lapisan penyaringan keluaran (\textit{output filtering pipeline}) sebagaimana dibahas pada Sub-bab \ref{subsec:output_filter}. Langkah ini menggaransi format balasan telah sesuai standar sebelum dikirimkan kembali ke pengguna akhir melalui API proksi WhatsApp.
+  \item \textbf{Penerimaan dan Validasi Pesan} — Pesan masuk (\textit{inbound message}) diterima melalui Webhook API yang terintegrasi dengan layanan \textit{Gateway} WhatsApp. Sebelum kueri diteruskan ke mesin AI, beban pesan diwajibkan melewati lapisan kendali trafik berbasis Redis guna mencegah eksploitasi dan beban berlebih (mekanisme operasional ini dibahas secara terperinci pada Sub-bab \ref{subsec:kendali_trafik}).
+  
+  \item \textbf{Eksekusi Agen AI (\textit{AI Agent})} — Kueri yang telah lolos validasi diteruskan ke \textit{node AI Agent}. Simpul ini mengorkestrasikan tiga subsistem krusial secara paralel: \textit{Ollama Chat Model} sebagai mesin penalaran logis, \textit{Redis Chat Memory} untuk melakukan injeksi konteks historis percakapan, serta \textit{SAKAI Knowledge Retriever} sebagai ekstensi \textit{pipeline} RAG untuk mengambil referensi faktual dari basis data vektor.
+  
+  \item \textbf{Penyaringan dan Pengiriman Respons} — Hasil generasi teks dari agen AI dilewatkan pada lapisan penyaringan keluaran (\textit{output filtering pipeline}) sebagaimana dibahas pada Sub-bab \ref{subsec:output_filter}. Langkah ini menggaransi format balasan telah sesuai standar sebelum dikirimkan kembali ke pengguna akhir melalui API proksi WhatsApp.
 \end{enumerate}
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/ss-n8n-chatbot.png} 
-        \caption{Arsitektur Pipeline Chatbot SAKAI pada Antarmuka n8n}
-        \label{fig:n8n_workflow_basic}
-    \end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/ss-n8n-chatbot.png} 
+  \caption{Arsitektur Pipeline Chatbot SAKAI pada Antarmuka n8n}
+  \label{fig:n8n_workflow_basic}
+\end{figure}
 
-    % ------------------------------------------------------------
-    \subsection{Alur Ingesti Data (Data Ingestion)}
-    \label{subsec:pipeline_ingestion}
-    % ------------------------------------------------------------
+% ------------------------------------------------------------
+\subsection{Alur Ingesti Data (Data Ingestion)}
+\label{subsec:pipeline_ingestion}
+% ------------------------------------------------------------
 
-    \textit{Pipeline data ingestion} beroperasi sebagai alur administratif yang merombak dokumen referensi internal departemen menjadi \textit{vector embeddings} agar dapat dijangkau oleh arsitektur RAG. Staf departemen difasilitasi untuk mengunggah dokumen melalui antarmuka web pada domain khusus, yang memicu empat tahapan pemrosesan otomatis:
+\textit{Pipeline data ingestion} beroperasi sebagai alur administratif yang merombak dokumen referensi internal departemen menjadi \textit{vector embeddings} agar dapat dijangkau oleh arsitektur RAG. Staf departemen difasilitasi untuk mengunggah dokumen melalui antarmuka web pada domain khusus, yang memicu empat tahapan pemrosesan otomatis:
 
-    \begin{enumerate}
-        \item \textbf{Penerimaan dan \textit{Routing} Berkas} — Dokumen yang diunggah ditangkap sebagai muatan \textit{binary} melalui permintaan \texttt{POST} pada \textit{node Webhook}. Alur data kemudian didistribusikan menggunakan \textit{node Switch} berdasarkan klasifikasi ekstensi format berkas (PDF, DOCX, atau XLSX/CSV).
-        
-        \item \textbf{Ekstraksi dan Pembersihan (\textit{Sanitization})} — Teks mentah diekstraksi dari format aslinya. Proses ini disertai dengan pembersihan karakter \textit{noise} (seperti spasi ganda atau simbol anomali) untuk menjaga rasio \textit{signal-to-noise} (\textit{SNR}) data tekstual sebelum masuk ke fase vektorisasi.
-        
-        \item \textbf{Segmentasi (\textit{Chunking}) dan Ekstraksi Fitur (\textit{Embedding})} — Teks yang telah dibersihkan disegmentasi menjadi potongan kecil (\textit{chunks}) menggunakan algoritma \textit{Recursive Character Text Splitter}. Konfigurasi \textit{chunk size} sebesar 800 karakter dengan \textit{overlap} 120 karakter ditetapkan sebagai parameter empiris untuk menjaga konteks kalimat tetap utuh. Potongan teks tersebut kemudian dikonversi menjadi representasi vektor absolut oleh model \textit{embedding}, yang justifikasi pemilihannya akan dibahas secara komprehensif pada Bab IV.
-        
-        \item \textbf{Penyimpanan Vektor (Indexing)} — Vektor yang dihasilkan diindeks ke dalam Chroma \textit{vector database}. Setelah transaksi basis data berhasil, \textit{pipeline} akan merutekan sinyal konfirmasi kembali ke portal antarmuka web.
-    \end{enumerate}
+\begin{enumerate}
+  \item \textbf{Penerimaan dan \textit{Routing} Berkas} — Dokumen yang diunggah ditangkap sebagai muatan \textit{binary} melalui permintaan \texttt{POST} pada \textit{node Webhook}. Alur data kemudian didistribusikan menggunakan \textit{node Switch} berdasarkan klasifikasi ekstensi format berkas (PDF, DOCX, atau XLSX/CSV).
+  
+  \item \textbf{Ekstraksi dan Pembersihan (\textit{Sanitization})} — Teks mentah diekstraksi dari format aslinya. Proses ini disertai dengan pembersihan karakter \textit{noise} (seperti spasi ganda atau simbol anomali) untuk menjaga rasio \textit{signal-to-noise} (\textit{SNR}) data tekstual sebelum masuk ke fase vektorisasi.
+  
+  \item \textbf{Segmentasi (\textit{Chunking}) dan Ekstraksi Fitur (\textit{Embedding})} — Teks yang telah dibersihkan disegmentasi menjadi potongan kecil (\textit{chunks}) menggunakan algoritma \textit{Recursive Character Text Splitter}. Konfigurasi \textit{chunk size} sebesar 800 karakter dengan \textit{overlap} 120 karakter ditetapkan sebagai parameter empiris untuk menjaga konteks kalimat tetap utuh. Potongan teks tersebut kemudian dikonversi menjadi representasi vektor absolut oleh model \textit{embedding}, yang justifikasi pemilihannya akan dibahas secara komprehensif pada Bab IV.
+  
+  \item \textbf{Penyimpanan Vektor (Indexing)} — Vektor yang dihasilkan diindeks ke dalam Chroma \textit{vector database}. Setelah transaksi basis data berhasil, \textit{pipeline} akan merutekan sinyal konfirmasi kembali ke portal antarmuka web.
+\end{enumerate}
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/ss-n8n-ingestion.png}
-        \caption{Arsitektur Pipeline Data Ingestion SAKAI pada Antarmuka n8n}
-        \label{fig:ingest_workflow_basic}
-    \end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/ss-n8n-ingestion.png}
+  \caption{Arsitektur Pipeline Data Ingestion SAKAI pada Antarmuka n8n}
+  \label{fig:ingest_workflow_basic}
+\end{figure}
 
-    % ------------------------------------------------------------
-    \subsection{Kendali Trafik dan Manajemen Antrean}
-    \label{subsec:kendali_trafik}
-    % ------------------------------------------------------------
+% ------------------------------------------------------------
+\subsection{Kendali Trafik dan Manajemen Antrean}
+\label{subsec:kendali_trafik}
+% ------------------------------------------------------------
 
-    Mengingat proses inferensi LLM bersifat sekuensial dan memonopoli sumber daya komputasi secara signifikan pada infrastruktur \textit{single-node}, ketersediaan mekanisme kendali trafik tidak lagi diposisikan sebagai tambahan reaktif, melainkan sebagai komponen protektif di dalam arsitektur. Rancangan ini mengimplementasikan dua lapisan manajemen trafik berbasis Redis yang beroperasi secara komplementer guna melindungi stabilitas mesin inferensi dari lonjakan permintaan.
+Mengingat proses inferensi LLM bersifat sekuensial dan memonopoli sumber daya komputasi secara signifikan pada infrastruktur \textit{single-node}, ketersediaan mekanisme kendali trafik tidak lagi diposisikan sebagai tambahan reaktif, melainkan sebagai komponen protektif di dalam arsitektur. Rancangan ini mengimplementasikan dua lapisan manajemen trafik berbasis Redis yang beroperasi secara komplementer guna melindungi stabilitas mesin inferensi dari lonjakan permintaan.
 
-    \subsubsection{Pembatasan Konkurensi Global (\textit{Global Concurrency Limit})}
-    \label{subsubsec:concurrency_limit}
+\subsubsection{Pembatasan Konkurensi Global (\textit{Global Concurrency Limit})}
+\label{subsubsec:concurrency_limit}
 
-    Lapisan pertama bertugas membatasi beban pemrosesan paralel secara sistem. Mekanisme ini menggunakan kunci tunggal \texttt{sakai\_queue} pada Redis yang berfungsi sebagai pencatat jumlah permintaan aktif secara \textit{real-time}. Setiap permintaan masuk akan memicu eksekusi operasi \textit{Increment} yang bersifat atomik (Gambar \ref{fig:redis_increment}). Nilai akumulasi tersebut kemudian dievaluasi oleh \textit{node Check Request Number} (Gambar \ref{fig:redis_check}). Apabila kapasitas antrean telah melampaui ambang batas aman, sistem akan merutekan sisa permintaan ke jalur \textit{fail-fast routing / load shedding}, sehingga \textit{overhead} komputasi tidak membebani perangkat keras GPU.
+Lapisan pertama bertugas membatasi beban pemrosesan paralel secara sistem. Mekanisme ini menggunakan kunci tunggal \texttt{sakai\_queue} pada Redis yang berfungsi sebagai pencatat jumlah permintaan aktif secara \textit{real-time}. Setiap permintaan masuk akan memicu eksekusi operasi \textit{Increment} yang bersifat atomik (Gambar \ref{fig:redis_increment}). Nilai akumulasi tersebut kemudian dievaluasi oleh \textit{node Check Request Number} (Gambar \ref{fig:redis_check}). Apabila kapasitas antrean telah melampaui ambang batas aman, sistem akan merutekan sisa permintaan ke jalur \textit{fail-fast routing / load shedding}, sehingga \textit{overhead} komputasi tidak membebani perangkat keras GPU.
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/ss-redis-increment.png}
-        \caption{Operasi \textit{Increment} pada Redis untuk Pencatatan Permintaan Aktif}
-        \label{fig:redis_increment}
-    \end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/ss-redis-increment.png}
+  \caption{Operasi \textit{Increment} pada Redis untuk Pencatatan Permintaan Aktif}
+  \label{fig:redis_increment}
+\end{figure}
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/ss-redis-check.png}
-        \caption{Node \textit{Check Request Number} pada Alur Kendali Trafik}
-        \label{fig:redis_check}
-    \end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/ss-redis-check.png}
+  \caption{Node \textit{Check Request Number} pada Alur Kendali Trafik}
+  \label{fig:redis_check}
+\end{figure}
 
-    Pada akhir siklus \textit{pipeline}, sistem membebaskan antrean melalui operasi \textit{Decrement}. Untuk menjamin integritas nilai antrean, eksekusi dilakukan oleh persamaan \mathbound{} di level aplikasi (Gambar \ref{fig:redis_decrement}). Fungsi ini bertindak sebagai \textit{safeguard} untuk memastikan nilai pencatat antrean tidak pernah bergeser menjadi negatif akibat kesalahan asinkron pada aliran data.
+Pada akhir siklus \textit{pipeline}, sistem membebaskan antrean melalui operasi \textit{Decrement}. Untuk menjamin integritas nilai antrean, eksekusi dilakukan oleh persamaan \mathbound{} di level aplikasi (Gambar \ref{fig:redis_decrement}). Fungsi ini bertindak sebagai \textit{safeguard} untuk memastikan nilai pencatat antrean tidak pernah bergeser menjadi negatif akibat kesalahan asinkron pada aliran data.
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/ss-redis-decrement.png}
-        \caption{Eksekusi \textit{Decrement} dengan Sanitasi Logika pada n8n}
-        \label{fig:redis_decrement}
-    \end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/ss-redis-decrement.png}
+  \caption{Eksekusi \textit{Decrement} dengan Sanitasi Logika pada n8n}
+  \label{fig:redis_decrement}
+\end{figure}
 
-    Penetapan metrik ambang batas konkurensi ini tidak ditentukan secara arbitrer. Nilai tersebut dikalibrasi berdasarkan observasi empiris dari pengujian beban maksimal (Skenario IV pada Bab IV), dengan mengalkulasi toleransi latensi dan batas \textit{timeout} infrastruktur.
+Penetapan metrik ambang batas konkurensi ini tidak ditentukan secara arbitrer. Nilai tersebut dikalibrasi berdasarkan observasi empiris dari pengujian beban maksimal (Skenario IV pada Bab IV), dengan mengalkulasi toleransi latensi dan batas \textit{timeout} infrastruktur.
 
-    \subsubsection{Pembatasan Laju per Pengguna (\textit{User Rate Limiting})}
-    \label{subsubsec:rate_limiting}
+\subsubsection{Pembatasan Laju per Pengguna (\textit{User Rate Limiting})}
+\label{subsubsec:rate_limiting}
 
-    Lapisan kendali trafik kedua beroperasi pada isolasi \textit{per-user level}. Mekanisme ini dirancang secara spesifik untuk memitigasi serangan\textit{Denial of Service} berskala kecil, di mana satu pengguna mencoba memonopoli antrean global melalui pengiriman pesan beruntun (\textit{spamming}). 
-    
-    Logika pembatasan ini bergantung pada siklus dua operasi Redis: \textit{Get} untuk memverifikasi status blokir aktif dari pengguna (Gambar \ref{fig:redis_get}), dan \textit{Set} yang dikonfigurasi dengan parameter \textit{Time To Live} (TTL) guna memberlakukan periode \textit{cooldown} tepat setelah pesan pengguna berhasil dieksekusi (Gambar \ref{fig:redis_set}).
+Lapisan kendali trafik kedua beroperasi pada isolasi \textit{per-user level}. Mekanisme ini dirancang secara spesifik untuk memitigasi serangan \textit{Denial of Service} berskala kecil, di mana satu pengguna mencoba memonopoli antrean global melalui pengiriman pesan beruntun (\textit{spamming}). 
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/ss-redis-get.png}
-        \caption{Operasi \textit{Get} pada Redis untuk Verifikasi Status \textit{Rate Limit}}
-        \label{fig:redis_get}
-    \end{figure}
+Logika pembatasan ini bergantung pada siklus dua operasi Redis: \textit{Get} untuk memverifikasi status blokir aktif dari pengguna (Gambar \ref{fig:redis_get}), dan \textit{Set} yang dikonfigurasi dengan parameter \textit{Time To Live} (TTL) guna memberlakukan periode \textit{cooldown} tepat setelah pesan pengguna berhasil dieksekusi (Gambar \ref{fig:redis_set}).
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/ss-redis-set.png}
-        \caption{Operasi \textit{Set} pada Redis dengan TTL sebagai Periode \textit{Cooldown}}
-        \label{fig:redis_set}
-    \end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/ss-redis-get.png}
+  \caption{Operasi \textit{Get} pada Redis untuk Verifikasi Status \textit{Rate Limit}}
+  \label{fig:redis_get}
+\end{figure}
 
-    Sama halnya dengan batas konkurensi, durasi ideal untuk nilai TTL ini didapatkan secara kuantitatif berdasarkan skenario pengujian \textit{rate limiting} sistem yang dipaparkan secara mendalam pada Skenario V di Bab IV.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/ss-redis-set.png}
+  \caption{Operasi \textit{Set} pada Redis dengan TTL sebagai Periode \textit{Cooldown}}
+  \label{fig:redis_set}
+\end{figure}
 
-    % ============================================================
-    \section{Lapisan Akses dan Keamanan Jaringan}
-    \label{sec:jaringan_keamanan}
-    % ============================================================
+Sama halnya dengan batas konkurensi, durasi ideal untuk nilai TTL ini didapatkan secara kuantitatif berdasarkan skenario pengujian \textit{rate limiting} sistem yang dipaparkan secara mendalam pada Skenario V di Bab IV.
 
-    Lapisan keempat sekaligus lapisan terluar dalam cetak biru arsitektur SAKAI adalah lapisan akses dan keamanan jaringan. Lapisan ini dirancang dengan mengadopsi prinsip \textit{Secure by Design}, di mana eksposisi layanan ke jaringan publik dibatasi secara ketat menggunakan kombinasi isolasi \textit{port} internal dan arsitektur \textit{Zero Trust}.
+% ============================================================
+\section{Lapisan Akses dan Keamanan Jaringan}
+\label{sec:jaringan_keamanan}
+% ============================================================
 
-    % ------------------------------------------------------------
-    \subsection{Isolasi Jaringan Internal (Localhost Binding)}
-    \label{subsec:isolasi_internal}
-    % ------------------------------------------------------------
-    
-    Sebagai garis pertahanan pertama di tingkat VM, layanan di dalam \textit{stack} Docker Compose secara eksplisit dikonfigurasi untuk hanya menerima koneksi dari antarmuka \textit{loopback} lokal. Seperti yang diilustrasikan sebelumnya pada konfigurasi n8n (Kode Sumber \ref{lst:compose_n8n}), pemetaan jaringan diatur menggunakan parameter \texttt{"127.0.0.1:5678:5678"}. 
-    
-    Keputusan desain ini mencegah Docker untuk mengekspos \textit{port} layanan ke antarmuka jaringan eksternal (\texttt{0.0.0.0}). Dengan demikian, mustahil bagi perangkat atau user eksternal untuk melakukan \textit{bypass} dan mengakses basis data, dasbor orkestrasi, atau mesin inferensi secara langsung. Seluruh lalu lintas jaringan dipaksa untuk melewati satu-satunya gerbang yang diizinkan, yakni Nginx Proxy Manager (NPM).
+Lapisan keempat sekaligus lapisan terluar dalam cetak biru arsitektur SAKAI adalah lapisan akses dan keamanan jaringan. Lapisan ini dirancang dengan mengadopsi prinsip \textit{Secure by Design}, di mana eksposisi layanan ke jaringan publik dibatasi secara ketat menggunakan kombinasi isolasi \textit{port} internal dan arsitektur \textit{Zero Trust}.
 
-    % ------------------------------------------------------------
-    \subsection{Arsitektur Zero Trust dan Enkripsi End-to-End}
-    \label{subsec:zero_trust}
-    % ------------------------------------------------------------
+% ------------------------------------------------------------
+\subsection{Isolasi Jaringan Internal (Localhost Binding)}
+\label{subsec:isolasi_internal}
+% ------------------------------------------------------------
 
-    Untuk menghubungkan infrastruktur lokal yang terisolasi ini dengan pengguna akhir di internet, arsitektur SAKAI mengimplementasikan \textit{Cloudflare Zero Trust} melalui daemon \cloudflared{}. Daemon ini beroperasi di dalam \textit{Linux Container} (CT) yang terpisah dari VM utama (sebagaimana dijelaskan pada Sub-bab \ref{subsec:keputusan_proxmox}), berfungsi untuk membangun \textit{outbound tunnel} yang aman menuju jaringan proksi global.
+Sebagai garis pertahanan pertama di tingkat VM, layanan di dalam \textit{stack} Docker Compose secara eksplisit dikonfigurasi untuk hanya menerima koneksi dari antarmuka \textit{loopback} lokal. Seperti yang diilustrasikan sebelumnya pada konfigurasi n8n (Kode Sumber \ref{lst:compose_n8n}), pemetaan jaringan diatur menggunakan parameter \texttt{"127.0.0.1:5678:5678"}. 
 
-    Pendekatan ini memberikan dua keuntungan keamanan yang signifikan. Pertama, sistem beroperasi tanpa perlu membuka \textit{port} masuk (\textit{inbound ports}) pada \textit{firewall} jaringan institusi, secara efektif menyembunyikan alamat IP publik dari potensi serangan pemindaian jaringan (\textit{port scanning}) maupun serangan \textit{Distributed Denial-of-Service} (DDoS). Kedua, protokol HTTPS/TLS dikelola sepenuhnya secara otomatis pada lapisan \textit{tunnel}, memastikan seluruh transmisi data antara pengguna dan gerbang proksi internal (NPM) terenkripsi secara \textit{end-to-end} tanpa menambah beban manajemen sertifikat secara manual pada mesin \textit{host}.
+Keputusan desain ini mencegah Docker untuk mengekspos \textit{port} layanan ke antarmuka jaringan eksternal (\texttt{0.0.0.0}). Dengan demikian, mustahil bagi perangkat atau user eksternal untuk melakukan \textit{bypass} dan mengakses basis data, dasbor orkestrasi, atau mesin inferensi secara langsung. Seluruh lalu lintas jaringan dipaksa untuk melewati satu-satunya gerbang yang diizinkan, yakni Nginx Proxy Manager (NPM).
 
-    \begin{figure}[H]
-        \centering
-        \includegraphics[width=\textwidth]{gambar/Bab 3/cloudflare-connector.png} 
-        \caption{Status Konektor Cloudflare Tunnel SAKAI}
-        \label{fig:cloudflare_connector}
-    \end{figure}
+% ------------------------------------------------------------
+\subsection{Arsitektur Zero Trust dan Enkripsi End-to-End}
+\label{subsec:zero_trust}
+% ------------------------------------------------------------
 
-    % ------------------------------------------------------------
-    \subsection{Manajemen Out-of-Band melalui Mesh VPN}
-    \label{subsec:management_plane}
-    % ------------------------------------------------------------
+Untuk menghubungkan infrastruktur lokal yang terisolasi ini dengan pengguna akhir di internet, arsitektur SAKAI mengimplementasikan \textit{Cloudflare Zero Trust} melalui daemon \cloudflared{}. Daemon ini beroperasi di dalam \textit{Linux Container} (CT) yang terpisah dari VM utama (sebagaimana dijelaskan pada Sub-bab \ref{subsec:keputusan_proxmox}), berfungsi untuk membangun \textit{outbound tunnel} yang aman menuju jaringan proksi global.
 
-    Untuk melengkapi arsitektur keamanan, sistem ini menerapkan prinsip isolasi secara ketat antara jalur lalu lintas pengguna (\textit{data plane}) dan jalur administrasi infrastruktur (\textit{management plane}). Meskipun akses aplikasi dilayani melalui \textit{Cloudflare Zero Trust}, akses menuju \textit{dashboard} GUI Proxmox VE sama sekali tidak diekspos ke jaringan publik maupun terhubung dengan layanan proksi NPM.
+Pendekatan ini memberikan dua keuntungan keamanan yang signifikan. Pertama, sistem beroperasi tanpa perlu membuka \textit{port} masuk (\textit{inbound ports}) pada \textit{firewall} jaringan institusi, secara efektif menyembunyikan alamat IP publik dari potensi serangan pemindaian jaringan (\textit{port scanning}) maupun serangan \textit{Distributed Denial-of-Service} (DDoS). Kedua, protokol HTTPS/TLS dikelola sepenuhnya secara otomatis pada lapisan \textit{tunnel}, memastikan seluruh transmisi data antara pengguna dan gerbang proksi internal (NPM) terenkripsi secara \textit{end-to-end} tanpa menambah beban manajemen sertifikat secara manual pada mesin \textit{host}.
 
-    Sebagai solusi manajemen \textit{out-of-band}, arsitektur ini mengimplementasikan Tailscale, sebuah jaringan privat virtual berbasis \textit{mesh} (Mesh VPN) yang dibangun di atas protokol WireGuard. Node Tailscale diinstal langsung pada level \textit{host} Proxmox, menciptakan saluran komunikasi terenkripsi (\textit{overlay network}) yang \textit{peer-to-peer}. 
-    
-    Kebijakan akses (\textit{Access Control}) dikonfigurasi sedemikian rupa sehingga antarmuka manajemen infrastruktur hanya dapat dijangkau oleh perangkat keras administrator yang telah terautentikasi dan terdaftar di dalam jaringan \textit{tailnet} yang sama . Pendekatan ini secara efektif menutup seluruh vektor serangan dari internet publik terhadap lapisan \textit{hypervisor}, sekaligus menjamin administrator tetap dapat melakukan intervensi operasional meskipun terjadi kegagalan pada jaringan Cloudflare.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/Bab 3/cloudflare-connector.png} 
+  \caption{Status Konektor Cloudflare Tunnel SAKAI}
+  \label{fig:cloudflare_connector}
+\end{figure}
 
+% ------------------------------------------------------------
+\subsection{Manajemen Out-of-Band melalui Mesh VPN}
+\label{subsec:management_plane}
+% ------------------------------------------------------------
 
-    % ============================================================
-    \section{Parameter Konfigurasi \textit{blueprint}}
-    \label{sec:parameter_konfigurasi}
-    % ============================================================
+Untuk melengkapi arsitektur keamanan, sistem ini menerapkan prinsip isolasi secara ketat antara jalur lalu lintas pengguna (\textit{data plane}) dan jalur administrasi infrastruktur (\textit{management plane}). Meskipun akses aplikasi dilayani melalui \textit{Cloudflare Zero Trust}, akses menuju \textit{dashboard} GUI Proxmox VE sama sekali tidak diekspos ke jaringan publik maupun terhubung dengan layanan proksi NPM.
 
-    \textit{blueprint} ini memiliki sejumlah parameter teknis yang tidak dapat ditetapkan secara analitis, melainkan harus ditentukan melalui pengujian empiris. Parameter-parameter ini merupakan variabel yang nilainya bergantung pada karakteristik spesifik infrastruktur yang digunakan dan hanya dapat divalidasi melalui 
-    pengukuran langsung.
+Sebagai solusi manajemen \textit{out-of-band}, arsitektur ini mengimplementasikan Tailscale, sebuah jaringan privat virtual berbasis \textit{mesh} (Mesh VPN) yang dibangun di atas protokol WireGuard. Node Tailscale diinstal langsung pada level \textit{host} Proxmox, menciptakan saluran komunikasi terenkripsi (\textit{overlay network}) yang \textit{peer-to-peer}. 
 
-    \subsection{Formulasi Teoretis Parameter Kendali Trafik}
+Kebijakan akses (\textit{Access Control}) dikonfigurasi sedemikian rupa sehingga antarmuka manajemen infrastruktur hanya dapat dijangkau oleh perangkat keras administrator yang telah terautentikasi dan terdaftar di dalam jaringan \textit{tailnet} yang sama. Pendekatan ini secara efektif menutup seluruh vektor serangan dari internet publik terhadap lapisan \textit{hypervisor}, sekaligus menjamin administrator tetap dapat melakukan intervensi operasional meskipun terjadi kegagalan pada jaringan Cloudflare.
 
-    Sistem SAKAI beroperasi pada arsitektur antrean pelayan tunggal (\textit{single-server queue}) karena eksekusi inferensi LLM dipaksa berjalan secara sekuensial melalui parameter \ollamaparalel{}. Batas toleransi maksimal sistem ini tidak ditentukan oleh kapasitas memori fisik, melainkan oleh \textit{timeout} proksi jaringan (Cloudflare Zero Trust) yang secara \textit{default} akan memutus koneksi dan mengembalikan \textit{Error 524} jika tidak ada respons dari peladen dalam waktu $T_{timeout} = 120$ detik.
+% ============================================================
+\section{Parameter Konfigurasi \textit{Blueprint}}
+\label{sec:parameter_konfigurasi}
+% ============================================================
 
-    Untuk mencegah kegagalan \textit{timeout} pada pengguna yang berada di ujung antrean, kapasitas antrean maksimal ($N_{max}$) diformulasikan menggunakan pendekatan deterministik sederhana:
+\textit{Blueprint} ini memiliki sejumlah parameter teknis yang tidak dapat ditetapkan secara analitis, melainkan harus ditentukan melalui pengujian empiris. Parameter-parameter ini merupakan variabel yang nilainya bergantung pada karakteristik spesifik infrastruktur yang digunakan dan hanya dapat divalidasi melalui pengukuran langsung.
 
-    \begin{equation}
-        N_{max} = \left\lfloor \frac{T_{timeout}}{t_{avg}} \right\rfloor
-    \end{equation}
+\subsection{Formulasi Teoretis Parameter Kendali Trafik}
 
-    Di mana $t_{avg}$ adalah rata-rata waktu pemrosesan (\textit{processing time}) per kueri. Nilai $t_{avg}$ ini bersifat dinamis tergantung kompleksitas \textit{prompt}, sehingga nilai eksaknya harus dicari melalui pengujian empiris untuk menetapkan ambang batas \textit{Global Concurrency Limit} pada Redis.
+Sistem SAKAI beroperasi pada arsitektur antrean pelayan tunggal (\textit{single-server queue}) karena eksekusi inferensi LLM dipaksa berjalan secara sekuensial melalui parameter \ollamaparalel{}. Batas toleransi maksimal sistem ini tidak ditentukan oleh kapasitas memori fisik, melainkan oleh \textit{timeout} proksi jaringan (Cloudflare Zero Trust) yang secara \textit{default} akan memutus koneksi dan mengembalikan \textit{Error 524} jika tidak ada respons dari peladen dalam waktu $T_{timeout} = 120$ detik.
 
-    Lapisan perlindungan kedua bertujuan mencegah satu pengguna mendominasi antrean $N_{max}$. Parameter \textit{Time To Live} (TTL) pada Redis harus dikonfigurasi agar pengguna tidak dapat mengirimkan kueri baru sebelum kueri sebelumnya selesai diproses. Secara teoretis, syarat ini dipenuhi jika:
+Untuk mencegah kegagalan \textit{timeout} pada pengguna yang berada di ujung antrean, kapasitas antrean maksimal ($N_{max}$) diformulasikan menggunakan pendekatan deterministik sederhana:
 
-    \begin{equation}
-        TTL \ge t_{avg\_max} + \epsilon
-    \end{equation}
+\begin{equation}
+  N_{max} = \left\lfloor \frac{T_{timeout}}{t_{avg}} \right\rfloor
+\end{equation}
 
-    Di mana $t_{avg\_max}$ adalah waktu pemrosesan terlama dari model inferensi pada kueri kompleks, dan $\epsilon$ adalah margin toleransi asinkronisasi jaringan. Rumusan ini menjadi landasan dalam menetapkan durasi \textit{cooldown} yang divalidasi pada pengujian laju anomali.
+Di mana $t_{avg}$ adalah rata-rata waktu pemrosesan (\textit{processing time}) per kueri. Nilai $t_{avg}$ ini bersifat dinamis tergantung kompleksitas \textit{prompt}, sehingga nilai eksaknya harus dicari melalui pengujian empiris untuk menetapkan ambang batas \textit{Global Concurrency Limit} pada Redis.
 
-    % ------------------------------------------------------------
-    \subsection{Parameter Inferensi Model}
-    \label{subsec:parameter_inferensi}
-    % ------------------------------------------------------------
+Lapisan perlindungan kedua bertujuan mencegah satu pengguna mendominasi antrean $N_{max}$. Parameter \textit{Time To Live} (TTL) pada Redis harus dikonfigurasi agar pengguna tidak dapat mengirimkan kueri baru sebelum kueri sebelumnya selesai diproses. Secara teoretis, syarat ini dipenuhi jika:
 
-    Parameter inferensi pada node AI Agent dikonfigurasi dengan nilai \textit{Sampling Temperature} 0,1 untuk memastikan model menghasilkan jawaban yang deterministik dan faktual berdasarkan konteks RAG. Pemilihan model LLM final dari kandidat Qwen 3 (4B), Qwen 3.5 (4B), Ministral 3.3 (3B), dan Nemotron 3 Nano (4B) dalam varian kuantisasi 4-bit dan 8-bit ditentukan berdasarkan hasil evaluasi pada Bab IV.
+\begin{equation}
+  TTL \ge t_{avg\_max} + \epsilon
+\end{equation}
 
-    % ------------------------------------------------------------
-    \subsection{Output Filtering Pipeline}
-    \label{subsec:output_filter}
-    % ------------------------------------------------------------
+Di mana $t_{avg\_max}$ adalah waktu pemrosesan terlama dari model inferensi pada kueri kompleks, dan $\epsilon$ adalah margin toleransi asinkronisasi jaringan. Rumusan ini menjadi landasan dalam menetapkan durasi \textit{cooldown} yang divalidasi pada pengujian laju anomali.
 
-    Untuk memastikan respons yang dikirimkan ke pengguna bersih dari artefak penalaran \textit{(reasoning artifacts)} internal model, \textit{system prompt} SAKAI mewajibkan model untuk membungkus seluruh jawaban akhir dalam tag \texttt{<jawaban>}. Tag ini diekstraksi secara programatik oleh node kode JavaScript yang disisipkan setelah AI Agent. Node ini juga menghitung latensi eksekusi AI secara internal sebagai metrik tambahan untuk keperluan validasi. Apabila model gagal mengikuti instruksi format, sistem mengembalikan pesan \textit{fallback} standar dan mencatat kejadian pada log konsol sebagai \texttt{SAKAI FORMAT ERROR}.
+% ------------------------------------------------------------
+\subsection{Parameter Inferensi Model}
+\label{subsec:parameter_inferensi}
+% ------------------------------------------------------------
 
-    % ------------------------------------------------------------
-    % ------------------------------------------------------------
+Parameter inferensi pada node AI Agent dikonfigurasi dengan nilai \textit{Sampling Temperature} 0,1 untuk memastikan model menghasilkan jawaban yang deterministik dan faktual berdasarkan konteks RAG. Pemilihan model LLM final dari kandidat Qwen 3 (4B), Qwen 3.5 (4B), Ministral 3.3 (3B), dan Nemotron 3 Nano (4B) dalam varian kuantisasi 4-bit dan 8-bit ditentukan berdasarkan hasil evaluasi pada Bab IV.
+
+% ------------------------------------------------------------
+\subsection{Output Filtering Pipeline}
+\label{subsec:output_filter}
+% ------------------------------------------------------------
+
+Untuk memastikan respons yang dikirimkan ke pengguna bersih dari artefak penalaran \textit{(reasoning artifacts)} internal model, \textit{system prompt} SAKAI mewajibkan model untuk membungkus seluruh jawaban akhir dalam tag \texttt{<jawaban>}. Tag ini diekstraksi secara programatik oleh node kode JavaScript yang disisipkan setelah AI Agent. Node ini juga menghitung latensi eksekusi AI secara internal sebagai metrik tambahan untuk keperluan validasi. Apabila model gagal mengikuti instruksi format, sistem mengembalikan pesan \textit{fallback} standar dan mencatat kejadian pada log konsol sebagai \texttt{SAKAI FORMAT ERROR}.
