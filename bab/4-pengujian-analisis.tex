@@ -1,33 +1,730 @@
 \chapter{PENGUJIAN DAN ANALISIS}
 \label{chap:pengujiananalisis}
 
-% Ubah bagian-bagian berikut dengan isi dari pengujian dan analisis
+Bab ini memaparkan proses validasi empiris terhadap \textit{blueprint} arsitektur orkestrasi yang telah dirancang pada Bab III melalui purwarupa SAKAI. Validasi ini dilakukan untuk membuktikan bahwa \textit{blueprint} yang diusulkan mampu beroperasi dengan stabil, menghasilkan respons yang akurat, dan mempertahankan ketahanan di bawah tekanan beban nyata pada infrastruktur \textit{consumer-grade}. Setiap keputusan arsitektur yang sebelumnya berstatus sebagai parameter terbuka pada Bab III dievaluasi pada bab ini untuk kemudian ditetapkan sebagai parameter final.
 
-Pada penelitian ini dipaparkan \lipsum[1][1-5]
+Keberhasilan seluruh rangkaian pengujian pada bab ini turut memvalidasi keandalan arsitektur orkestrasi kontainer yang telah dirancang. Seluruh komponen sistem berhasil berjalan terintegrasi penuh di dalam satu \textit{stack} Docker Compose di atas Proxmox VE selama keseluruhan proses validasi berlangsung, tanpa mengalami insiden kegagalan layanan.
 
-\section{Skenario Pengujian}
-\label{sec:skenariopengujian}
+% ============================================================
+\section{Metodologi Validasi}
+\label{sec:metodologi}
+% ============================================================
 
-Pengujian dilakukan dengan \lipsum[1-2]
+Proses validasi \textit{blueprint} diorganisasikan ke dalam tiga dimensi utama yang merepresentasikan tantangan orkestrasi pada rumusan masalah di Bab I. Validasi ini dieksekusi melalui lima skenario pengujian yang saling berurutan. Keterkaitan antara dimensi validasi dan skenario pengujian dirangkum pada Tabel \ref{tab:peta_validasi}.
 
-\section{Evaluasi Pengujian}
-\label{sec:analisispengujian}
+\begin{table}[htbp]
+\centering
+\caption{Pemetaan Dimensi Validasi dan Skenario Pengujian}
+\label{tab:peta_validasi}
+\begin{tabular}{lll}
+\toprule
+\textbf{Dimensi} & \textbf{Skenario}\\ 
+\midrule
+Stabilitas & Skenario I: Validasi Batas Stabilitas Akselerator Perangkat Keras \\ 
+\addlinespace
+\multirow{2}{*}{Akurasi} & Skenario II: Evaluasi Overhead Infrastruktur pada Proses Retrieval \\ 
+ & Skenario III: Validasi Efisiensi Komputasi dan Fungsionalitas LLM \\ 
+\addlinespace
+\multirow{2}{*}{Ketahanan} & Skenario IV: Validasi Kapasitas Antrean terhadap Batas Toleransi Jaringan \\ 
+ & Skenario V: Validasi Mekanisme Intersepsi Beban Berlebih pada Redis \\ 
+\bottomrule
+\end{tabular}
+\end{table}
 
-Dari pengujian yang \lipsum[1]
+Seluruh skenario dieksekusi pada lingkungan infrastruktur purwarupa SAKAI yang merujuk pada spesifikasi di Tabel \ref{tab:spesifikasi_hardware}. Selama pengujian berlangsung, Grafana dan utilitas \nvidiasmi{} difungsikan sebagai instrumen observabilitas \textit{real-time} untuk memantau metrik perangkat keras. Skenario I dijalankan pada tahap paling awal, mengingat perolehan konfigurasi GPU yang stabil merupakan prasyarat mutlak bagi keberhasilan skenario-skenario berikutnya.
 
-% Contoh pembuatan tabel
-\begin{longtable}{|c|c|c|}
-  \caption{Hasil Pengukuran Energi dan Kecepatan}
-  \label{tb:EnergiKecepatan}                                   \\
-  \hline
-  \rowcolor[HTML]{C0C0C0}
-  \textbf{Energi} & \textbf{Jarak Tempuh} & \textbf{Kecepatan} \\
-  \hline
-  10 J            & 1000 M                & 200 M/s            \\
-  20 J            & 2000 M                & 400 M/s            \\
-  30 J            & 4000 M                & 800 M/s            \\
-  40 J            & 8000 M                & 1600 M/s           \\
-  \hline
-\end{longtable}
+% ============================================================
+\section{Validasi Dimensi Stabilitas}
+\label{sec:validasi_stabilitas}
+% ============================================================
 
-\lipsum[2-4]
+Dimensi stabilitas memvalidasi kemampuan \textit{blueprint} untuk beroperasi secara berkelanjutan pada perangkat keras \textit{consumer-grade} tanpa kegagalan sistem. Parameter yang divalidasi adalah kombinasi \textit{power limit} dan \textit{clock speed} GPU yang menjamin stabilitas operasional sekaligus mempertahankan \textit{throughput} inferensi yang memadai.
+
+% ------------------------------------------------------------
+\subsection{Skenario I: Validasi Batas Stabilitas Akselerator Perangkat Keras}
+\label{subsec:skenario1}
+
+\subsubsection{Desain Pengujian}
+
+Pengujian menggunakan metode \textit{grid search} dengan dua variabel independen, yaitu \textit{power limit} pada rentang 120 hingga 180 Watt (\texttt{nvidia-smi -pl}) dan \textit{clock speed} pada tiga tingkat 1200 MHz, 1400 MHz, dan 1600 MHz (\texttt{nvidia-smi -lgc}). Pendekatan \textit{bottom-up} diterapkan pada setiap kelas frekuensi. Daya dinaikkan bertahap dari 120W menuju 180W untuk memetakan rentang operasional yang aman sebelum memasuki zona risiko. Metrik evaluasi mencakup status operasional (\textit{Stabil} / \textit{Restart}) dan kecepatan generasi token (TPS).
+
+\begin{lstlisting}[
+  basicstyle=\ttfamily\small,
+  frame=single,
+  caption={Algoritma Pengujian Stabilitas Sistem (Grid Search)},
+  label={alg:grid_search},
+  showstringspaces=false
+]
+ALGORITMA 1: Pengujian Stabilitas Sistem (Klien Evaluasi)
+MASUKAN: batas_daya, batas_clock, payload_prompt, webhook_url
+KELUARAN: status_pengujian, latensi
+
+CETAK "Menguji Konfigurasi GPU: Daya " + batas_daya + ", Clock " + batas_clock
+waktu_mulai = AMBIL_WAKTU_SEKARANG()
+
+COBA:
+    respons = HTTP_POST(webhook_url, payload_prompt, timeout=60)
+    latensi = AMBIL_WAKTU_SEKARANG() - waktu_mulai
+    
+    JIKA respons.kode_status == 200 MAKA:
+        status_pengujian = "STABIL"
+    ATAU JIKA respons.kode_status == 502 MAKA:
+        status_pengujian = "GAGAL (OCP)"
+        
+TANGKAP (TimeoutError, ConnectionError):
+    status_pengujian = "GAGAL (SERVER MATI)"
+    latensi = NULL
+    
+KEMBALIKAN {status_pengujian, latensi}
+\end{lstlisting}
+
+\subsubsection{Hasil Pengujian}
+
+\begin{table}[htbp]
+\centering
+\caption{Hasil Pengujian Stabilitas dan Performa Grid Search GPU}
+\label{table:hasil_stabilitas}
+\small % Menggantikan \resizebox agar ukuran font tetap standar & proporsional
+\begin{tabular}{cccccccl}
+\toprule
+\textbf{Clock} & \textbf{Power} & \textbf{Status} & \textbf{Latensi (s)} & \textbf{Token} & \textbf{TPS} & \textbf{Max Power} & \textbf{Output} \\ 
+\midrule
+\multirow{4}{*}{1200 MHz} 
+ & 120 W & Stabil & 20,45 & 2092 & 102,30 & 115 W & Sesuai \\ 
+ & 140 W & Stabil & 23,06 & 2404 & 104,25 & 115 W & Sesuai \\ 
+ & 160 W & Stabil & 19,51 & 2088 & 107,02 & 121 W & Sesuai \\ 
+ & 180 W & Stabil & 31,26 & 3036 &  97,12 & 117 W & Sesuai \\ 
+\addlinespace
+\multirow{4}{*}{1400 MHz} 
+ & 120 W & Stabil & 21,58 & 2449 & 113,48 & 121 W & Sesuai \\ 
+ & 140 W & Stabil & 18,97 & 2083 & 109,80 & 126 W & Sesuai \\ 
+ & 160 W & Stabil & 27,72 & 2877 & 103,79 & 128 W & Sesuai \\ 
+ & 180 W & Stabil & 25,28 & 2825 & 111,75 & 126 W & Sesuai \\ 
+\addlinespace
+\multirow{4}{*}{1600 MHz} 
+ & 180 W & \textbf{Restart} & -- & -- & -- & -- & Gagal \\ 
+ & 160 W & -- & -- & -- & -- & -- & Tidak Diuji \\ 
+ & 140 W & -- & -- & -- & -- & -- & Tidak Diuji \\ 
+ & 120 W & -- & -- & -- & -- & -- & Tidak Diuji \\ 
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Analisis dan Trade-off}
+
+Tiga pola berbeda teridentifikasi dari data pada Tabel \ref{table:hasil_stabilitas}, dan masing-masing membawa implikasi langsung terhadap parameter konfigurasi \textit{blueprint}.
+
+\textbf{Frekuensi 1600 MHz tidak dapat dioperasikan pada infrastruktur ini.} Berbeda dengan dua kelas frekuensi lainnya yang diuji secara bertahap dari daya terendah, pengujian pada kelas 1600 MHz sengaja dimulai dari batas daya tertinggi (180W). Keputusan ini didasarkan pada logika kelistrikan dasar. Apabila pada ketersediaan daya maksimum saja GPU tidak mampu menstabilkan tegangan inti (\textit{V-Core}) untuk menopang frekuensi setinggi itu, maka menurunkan batas daya hanya akan memperburuk situasi. GPU justru kekurangan pasokan energi untuk menangani lonjakan arus sesaat (\textit{spike}) frekuensi tinggi. Terbukti, sistem langsung mengalami \textit{crash} pada percobaan pertama. Log Proxmox mengonfirmasi terjadinya kegagalan pada jalur PCIe (\textit{bus fall-off}) yang dipicu oleh respons proteksi arus lebih (\textit{Over Current Protection}) dari unit catu daya, dan berujung pada \textit{kernel panic} di dalam VM Ubuntu (Gambar \ref{fig:proxmox1600}). Respons HTTP 502 yang diterima dari sisi klien (Gambar \ref{fig:result1600}) mengonfirmasi bahwa mesin lokal benar-benar mati mendadak. Atas dasar ini, seluruh konfigurasi pada kelas 1600 MHz dinyatakan di luar batas keselamatan operasional tanpa perlu pengujian lanjutan.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\textwidth]{gambar/Bab 4/4.1/result_180_1600.png}
+    \caption{Respons HTTP 502 pada Kondisi Gagal (1600 MHz / 180W)}
+    \label{fig:result1600}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\textwidth]{gambar/Bab 4/4.1/proxmox_180_1600.png}
+    \caption{Log Proxmox Menunjukkan \textit{Kernel Panic} 
+    pada Kondisi Gagal (1600 MHz / 180W)}
+    \label{fig:proxmox1600}
+\end{figure}
+
+\textbf{Batas daya yang ditetapkan tidak berbanding lurus dengan performa.} Pola yang muncul pada kelas 1400 MHz menunjukkan nilai \textit{Max Power} aktual yang ditarik GPU secara konsisten tertahan di bawah 128W, terlepas dari berapapun batas atas yang diberikan melalui \texttt{nvidia-smi}. Ini menunjukkan bahwa GPU pada dasarnya sudah mengatur konsumsi dayanya sendiri berdasarkan beban komputasi yang sedang berjalan, bukan semata mengikuti batas yang ditetapkan dari luar. Memberikan \textit{power limit} lebih tinggi dari 120W tidak menghasilkan lonjakan TPS yang signifikan, melainkan hanya memperbesar risiko apabila terjadi \textit{spike} sesaat yang tidak terduga.
+
+\textbf{Konfigurasi 1400 MHz / 120W memberikan rasio performa-stabilitas terbaik.} Di antara seluruh konfigurasi yang berhasil divalidasi, titik ini menghasilkan TPS tertinggi sebesar 113,48, dengan \textit{power draw} aktual yang tercatat hanya 121W. Grafana memperlihatkan kurva konsumsi daya yang datar tanpa fluktuasi tajam sepanjang durasi pengujian (Gambar \ref{fig:grafana1400}). Pemantauan melalui \texttt{nvidia-smi} juga menunjukkan alokasi VRAM yang berjalan normal tanpa indikasi kebocoran memori (Gambar \ref{fig:nvidia1400}), dan dari sisi klien, seluruh permintaan inferensi berhasil mendapat respons HTTP 200 hingga tuntas (Gambar \ref{fig:result1400}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\textwidth]{gambar/Bab 4/4.1/grafana_140_1400.png}
+    \caption{Konsumsi Daya GPU Stabil pada Konfigurasi 
+    1400 MHz / 120W}
+    \label{fig:grafana1400}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\textwidth]{gambar/Bab 4/4.1/nvidia_120_1400.png}
+    \caption{Status GPU via \texttt{nvidia-smi} pada Kondisi 
+    Berhasil (1400 MHz / 120W)}
+    \label{fig:nvidia1400}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\textwidth]{gambar/Bab 4/4.1/result_120_1400.png}
+    \caption{Respons HTTP 200 Berhasil pada Konfigurasi 
+    1400 MHz / 120W}
+    \label{fig:result1400}
+\end{figure}
+
+Secara keseluruhan, hasil pengujian ini menegaskan bahwa parameter daya dan frekuensi GPU pada infrastruktur \textit{consumer-grade} tidak bisa diturunkan dari spesifikasi teknis perangkat keras semata. Nilai-nilai ini harus ditentukan melalui pengujian empiris pada kondisi beban yang nyata, karena batas keselamatan aktual ditentukan oleh interaksi antara karakteristik GPU, kapasitas PSU, dan perilaku beban kerja LLM yang bersifat dinamis. Pendekatan \textit{grid search} yang diterapkan pada skenario ini juga menunjukkan bahwa optimasi bukan soal memaksimalkan parameter secara individual, melainkan soal menemukan titik keseimbangan di mana sistem dapat beroperasi stabil dalam jangka panjang tanpa mengorbankan performa inferensi secara signifikan.
+
+\textbf{Trade-off utama} pada dimensi ini adalah antara \textit{throughput} dan stabilitas. Kelas 1200 MHz lebih konservatif (TPS rata-rata 102) namun menyisakan \textit{headroom} daya yang lebih besar. Kelas 1400 MHz memberikan TPS 10\% lebih tinggi dengan tetap stabil pada seluruh rentang daya yang diuji. Mengingat bahwa kecepatan respons chatbot secara langsung memengaruhi pengalaman pengguna, peningkatan TPS 10\% ini dinilai signifikan tanpa mengorbankan stabilitas.
+
+\subsubsection{Keputusan Blueprint: Dimensi Stabilitas}
+
+\begin{table}[htbp]
+\centering
+\caption{Parameter Stabilitas yang Ditetapkan dalam Blueprint}
+\label{tab:keputusan_stabilitas}
+\begin{tabular}{lcl}
+\toprule
+\textbf{Parameter} & \textbf{Nilai} & \textbf{Justifikasi} \\ 
+\midrule
+\textit{Clock speed} GPU & 1400 MHz & TPS tertinggi pada zona stabil \\ 
+\textit{Power limit} GPU & 120 W & \textit{Headroom} maksimal, \textit{Max Power} aktual 121W \\ 
+\textit{Clock speed} terlarang & $\geq$ 1600 MHz & Memicu OCP pada seluruh konfigurasi daya \\ 
+\bottomrule
+\end{tabular}
+\end{table}
+% ============================================================
+\section{Validasi Dimensi Akurasi}
+\label{sec:validasi_akurasi}
+% ============================================================
+
+Dimensi akurasi memvalidasi kemampuan \textit{blueprint} untuk menghasilkan respons yang faktual dan relevan berdasarkan konteks institusi. Validasi ini mencakup dua skenario: pemilihan model \textit{embedding} yang menentukan kualitas \textit{retrieval} dokumen, dan pemilihan model LLM yang menentukan kemampuan penalaran dan pemanggilan alat (\textit{tool calling}).
+
+% ------------------------------------------------------------
+\subsection{Skenario II: Evaluasi Overhead Infrastruktur pada Proses Retrieval}
+\label{subsec:skenario2}
+% ------------------------------------------------------------
+
+\subsubsection{Desain Pengujian}
+
+Dua model \textit{embedding} dievaluasi: Qwen3-Embedding (0.6B) dan Nomic-Embed-Text (v1.5). Proses vektorisasi dilakukan pada tiga berkas PDF dengan parameter \textit{chunk size} 800 dan \textit{overlap} 120. Evaluasi mencakup dua aspek yaitu: 
+\begin{itemize}
+    \item Efisiensi infrastruktur selama proses \textit{ingestion} (latensi, VRAM, daya).
+    \item Akurasi \textit{retrieval} menggunakan 15 \textit{prompt} yang mencakup pertanyaan akademik dan teknis.
+\end{itemize}
+
+\subsubsection{Hasil: Efisiensi Infrastruktur}
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3} % Meningkatkan keterbacaan baris sesuai gaya IEEE
+\caption{Metrik Performa Infrastruktur Model Embedding}
+\label{tab:metrik_embedding}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{Latensi (s)} & \textbf{Ukuran (kB)} & \textbf{Daya (W)} & \textbf{VRAM (MB)} & \textbf{Akurasi} \\
+\midrule
+Qwen3-Embedding  & 9,725 & 844 & 103 & 1457 & 80\% \\
+Nomic-Embed-Text & 6,444 & 633 & 85  & 703  & 60\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/Bab 4/4.2/qwen3_resource.png}
+    \caption{Utilisasi Sumber Daya Qwen3-Embedding saat Ingestion}
+    \label{fig:qwen3_res}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/Bab 4/4.2/nomic_resource.png}
+    \caption{Utilisasi Sumber Daya Nomic-Embed-Text saat Ingestion}
+    \label{fig:nomic_res}
+\end{figure}
+
+\subsubsection{Hasil: Validasi Fungsional \textit{Retrieval}}
+
+Pengujian ini tidak dirancang untuk mengukur akurasi semantik absolut layaknya pembandingan (\textit{benchmark}) \textit{Natural Language Processing} berskala besar, melainkan sebagai pengujian kelayakan (\textit{smoke testing}) fungsionalitas arsitektur RAG pada domain spesifik institusi. 
+
+Sebanyak 15 \textit{prompt} dirancang sebagai sampel representatif dari pertanyaan administratif yang paling sering diajukan oleh mahasiswa kepada layanan akademik Departemen Teknik Komputer ITS. Metrik yang diukur adalah \textit{Hit Rate}, yaitu rasio keberhasilan sistem dalam menarik potongan dokumen (\textit{chunk}) yang mengandung jawaban faktual dari basis data vektor. Hasil pengujian fungsional ini direkapitulasi pada Tabel \ref{tab:hasil_retrieval}
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3} % Mengatur jarak baris khas IEEE
+\caption{Rekapitulasi Hasil \textit{Retrieval Accuracy} (15 Prompt)}
+\label{tab:hasil_retrieval}
+\centering
+\begin{tabular}{lcc}
+\toprule
+\textbf{Pertanyaan Uji} & \textbf{Qwen3} & \textbf{Nomic} \\ 
+\midrule
+Ketentuan pakaian saat Seminar Proposal TA & 1 (Hit) & 0 (Miss) \\ 
+Jumlah printout proposal yang dibawa & 1 (Hit) & 1 (Hit) \\ 
+Batas maksimal slide presentasi & 1 (Hit) & 1 (Hit) \\ 
+Alokasi waktu presentasi dan tanya jawab & 1 (Hit) & 1 (Hit) \\ 
+Login pertama kali ke portal myITS & 1 (Hit) & 1 (Hit) \\ 
+Nama jaringan Wi-Fi resmi kampus & 1 (Hit) & 1 (Hit) \\ 
+Lisensi Microsoft 365 gratis & 1 (Hit) & 1 (Hit) \\ 
+Aplikasi pencatatan kehadiran kuliah & 1 (Hit) & 1 (Hit) \\ 
+Melapor kendala akun myITS & 0 (Miss) & 0 (Miss) \\ 
+Tujuan Skenario Uji Stabilitas Infrastruktur & 1 (Hit) & 0 (Miss) \\ 
+Rentang batas daya GPU (\textit{power limit}) & 1 (Hit) & 1 (Hit) \\ 
+Skenario testing pada laporan ini & 1 (Hit) & 1 (Hit) \\ 
+Tingkatan maksimal batas \textit{clock speed} & 1 (Hit) & 0 (Miss) \\ 
+Model LLM varian uji stabilitas daya & 0 (Miss) & 0 (Miss) \\ 
+Metrik evaluasi \textit{grid search} stabilitas daya & 0 (Miss) & 0 (Miss) \\ 
+\midrule
+\textbf{Total Hit} & \textbf{12/15 (80\%)} & \textbf{9/15 (60\%)} \\ 
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Analisis Fenomena Retrieval}
+
+Tiga kategori hasil \textit{retrieval} teridentifikasi:
+
+\textbf{Kategori I — Qwen3 Hit, Nomic Miss.} Terjadi pada pertanyaan dengan nuansa semantik Bahasa Indonesia yang spesifik. Pada pertanyaan ketentuan pakaian seminar, Qwen3 berhasil memetakan kata "pakaian" ke konteks aturan berpakaian dalam dokumen (Gambar \ref{fig:pakaian_hit}), sementara Nomic menarik dokumen yang tidak relevan (Gambar \ref{fig:pakaian_miss}). Ini mengonfirmasi keunggulan fondasi multilingual Qwen3 untuk teks berbahasa Indonesia.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/Bab 4/4.2/pakaian_hit.png}
+    \caption{Qwen3: Hit pada Pertanyaan Ketentuan Pakaian}
+    \label{fig:pakaian_hit}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/Bab 4/4.2/pakaian_miss.png}
+    \caption{Nomic: Miss pada Pertanyaan Ketentuan Pakaian}
+    \label{fig:pakaian_miss}
+\end{figure}
+
+\textbf{Kategori II — Keduanya Miss.} Terjadi akibat keterbatasan \textit{chunking}, bukan kelemahan model. Informasi \textit{Service Desk} terpotong di luar rentang \textit{context window} 800 token sehingga tidak masuk ke \textit{chunk} manapun (Gambar \ref{fig:lapor_miss_qwen} dan \ref{fig:lapor_miss_nomic}). Ini merupakan batasan arsitektur RAG yang berlaku pada kedua model.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/Bab 4/4.2/lapor_miss_qwen.png}
+    \caption{Qwen3: Miss pada Pertanyaan Lokasi Melapor}
+    \label{fig:lapor_miss_qwen}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/Bab 4/4.2/nomic_lapor.png}
+    \caption{Nomic: Miss pada Pertanyaan Lokasi Melapor}
+    \label{fig:lapor_miss_nomic}
+\end{figure}
+
+\textbf{Kategori III — Keduanya Hit.} Terjadi pada pertanyaan dengan kata kunci eksplisit seperti "printout proposal" (Gambar \ref{fig:print_hit_qwen} dan \ref{fig:print_hit_nomic}). Ini membuktikan bahwa untuk pertanyaan \textit{factoid} sederhana, kedua model setara — perbedaan kinerja baru tampak pada pertanyaan yang membutuhkan pemahaman semantik mendalam.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/Bab 4/4.2/printout_hit_qwen.png}
+    \caption{Qwen3: Hit pada Pertanyaan Jumlah Printout}
+    \label{fig:print_hit_qwen}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/Bab 4/4.2/printout_hit_nomic.png}
+    \caption{Nomic: Hit pada Pertanyaan Jumlah Printout}
+    \label{fig:print_hit_nomic}
+\end{figure}
+
+\subsubsection{Analisis Trade-off Model Embedding}
+
+Nomic-Embed-Text unggul secara konsistensi pada seluruh metrik efisiensi infrastruktur: mengonsumsi VRAM 52\% lebih rendah, latensi \textit{ingestion} 44\% lebih cepat, dan konsumsi daya 18\% lebih hemat (Tabel 4.4). Namun, dari perspektif rekayasa sistem layanan informasi, kegagalan penarikan dokumen (kategori \textit{miss}) pada tahap RAG merupakan cacat fungsional yang fatal (\textit{single point of failure}). Jika peladen \textit{embedding} menyuplai konteks yang salah atau kosong, mesin inferensi LLM di lapisan berikutnya dipastikan akan menghasilkan disinformasi, terlepas dari seberapa canggih arsitektur LLM tersebut.
+
+Inefisiensi model Qwen3-Embedding bersifat relatif dan terbukti sepenuhnya dapat ditoleransi oleh infrastruktur SAKAI. Alokasi VRAM sebesar 1.457 MB hanya mengonsumsi $\approx$ 13\% dari total kapasitas 11 GB yang tersedia pada GPU RTX 2080 Ti. Kapasitas ini menyisakan \textit{headroom} yang lebih dari cukup untuk memuat bobot model LLM utama pada lapisan selanjutnya tanpa memicu batas \textit{Out-of-Memory} (OOM). 
+
+Begitu pula dengan latensi \textit{ingestion} yang memakan waktu 9,725 detik. Metrik ini tidak kritis terhadap pengalaman pengguna karena proses pembaruan dokumen vektor bersifat asinkron dan beroperasi di latar belakang (administratif), bukan pada saat alur percakapan \textit{real-time} berlangsung.
+
+\begin{table}[H]
+\renewcommand{\arraystretch}{1.3}
+\caption{Matriks Trade-off Model Embedding}
+\label{tab:tradeoff_embedding}
+\centering
+\begin{tabular}{lcc}
+\toprule
+\textbf{Dimensi Trade-off} & \textbf{Qwen3-Embedding} & \textbf{Nomic-Embed-Text} \\ 
+\midrule
+Akurasi \textit{retrieval} & 80\% (unggul) & 60\% \\ 
+Konsumsi VRAM & 1547 MB (lebih besar) & 703 MB \\ 
+Latensi \textit{ingestion} & 9,725 s (lebih lambat) & 6,444 s \\ 
+Konsumsi daya & 103 W (lebih tinggi) & 85 W \\ 
+Pemahaman Bahasa Indonesia & Kuat & Terbatas \\ 
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Keputusan \textit{Blueprint}: Model \textit{Embedding}}
+
+Qwen3-Embedding (0.6B) ditetapkan sebagai model \textit{embedding} final pada arsitektur orkestrasi ini. Keputusan desain ini dilandasi oleh prinsip bahwa peningkatan \textit{overhead} komputasi (daya dan VRAM) dapat dibenarkan dan diterima secara teknis, selama beban tersebut masih berada jauh di bawah kapasitas maksimal perangkat keras dan secara langsung mencegah terjadinya kegagalan pemenuhan fungsi utama (\textit{retrieval}) pada dokumen berbahasa Indonesia.
+
+% ------------------------------------------------------------
+\subsection{Skenario III: Validasi Efisiensi Komputasi dan Fungsionalitas LLM}
+\label{subsec:skenario3}
+% ------------------------------------------------------------
+
+\subsubsection{Desain Pengujian}
+
+Skenario ini mengevaluasi empat model LLM, antara lain Qwen 3 (4B), Qwen 3.5 (4B), Ministral 3.3 (3B), dan Nemotron 3 Nano (4B), masing masing dalam varian kuantisasi 4-bit (Q4) dan 8-bit (Q8). Pengujian menggunakan satu kueri kompleks yang membutuhkan penalaran \textit{multi-step}, pemanggilan alat RAG (\textit{tool calling}), dan adopsi persona. Setiap kombinasi model diuji dalam dua iterasi untuk memvalidasi konsistensi respons. Konfigurasi GPU dikunci pada parameter yang telah divalidasi pada pengujian \ref{subsec:skenario1} yaitu 1400MHz / 120W.
+
+\begin{lstlisting}[
+  basicstyle=\ttfamily\small,
+  frame=single,
+  caption={Algoritma Pengujian Kinerja dan Konsistensi Model LLM},
+  label={alg:benchmark_model},
+  showstringspaces=false
+]
+ALGORITMA 2: Pengujian Kinerja dan Konsistensi LLM
+MASUKAN: kueri_kompleks, iterasi_maks=2, model, webhook_url
+KELUARAN: berkas_log_csv
+
+INISIALISASI log_metrik SEBAGAI LIST KOSONG
+
+UNTUK i DARI 1 SAMPAI iterasi_maks:
+    JIKA i > 1 MAKA:
+        TUNGGU(5 detik)
+        
+    waktu_mulai = AMBIL_WAKTU_SEKARANG()
+    respons = HTTP_POST(webhook_url, payload={kueri_kompleks, model})
+    latensi_total = AMBIL_WAKTU_SEKARANG() - waktu_mulai
+    
+    latensi_ai = respons.execution_time_sec
+    teks_respons = respons.teks
+    
+    TAMBAHKAN {i, latensi_total, latensi_ai, teks_respons} KE log_metrik
+
+SIMPAN_KE_CSV(log_metrik)
+\end{lstlisting}
+
+\subsubsection{Hasil Benchmark}
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{Hasil \textit{Benchmarking} Model LLM SAKAI}
+\label{tab:hasil_llm_benchmark}
+\centering
+\resizebox{\textwidth}{!}{ % Memaksa tabel pas dengan lebar margin halaman
+\begin{tabular}{lcccccccc}
+\toprule
+\multirow{2}{*}{\textbf{Metrik}} & \multicolumn{2}{c}{\textbf{Qwen 3 (4B)}} & \multicolumn{2}{c}{\textbf{Qwen 3.5 (4B)}} & \multicolumn{2}{c}{\textbf{Ministral 3.3 (3B)}} & \multicolumn{2}{c}{\textbf{Nemotron 3 Nano (4B)}} \\
+\cmidrule(r){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7} \cmidrule(l){8-9}
+& Q4 & Q8 & Q4 & Q8 & Q4 & Q8 & Q4 & Q8 \\
+\midrule
+VRAM (GB) & 3,20 & 4,90 & 5,50 & 7,20 & 4,50 & 5,90 & 5,00 & 6,20 \\
+Suhu GPU ($^\circ$C) & 37 & 36 & 40 & 40 & 36 & 36 & 40 & 38 \\
+CPU Usage (\%) & 31,5 & 31,9 & 32,0 & 31,6 & 33,0 & 30,9 & 31,5 & 30,5 \\
+GPU Util. (\%) & 98 & 91 & 98 & 98 & 89 & 91 & 99 & 95 \\
+Power (W) & 123 & 122 & 124 & 124 & 122 & 121 & 123 & 123 \\
+Total Time (s) & 16,93 & 15,08 & 34,55 & 43,61 & 14,56 & 13,29 & 48,74 & 30,94 \\
+Waktu Rata-rata (s) & 8,46 & 7,54 & 17,28 & 21,80 & 7,28 & 6,65 & 24,37 & 15,47 \\
+TPS Rata-rata & 299,05 & 126,79 & 261,79 & 212,70 & 157,07 & 148,38 & 222,61 & 242,21 \\
+\textit{Tool Calling} & 0/2 & 0/2 & \textbf{2/2} & \textbf{2/2} & 0/2 & 0/2 & 1/2 & 1/2 \\
+\textit{Akurasi Faktual} & Halusinasi & Halusinasi & \textbf{Akurat} & \textbf{Akurat} & Halusinasi & Halusinasi & Akurat* & Akurat* \\
+\textit{Isu Kualitas} & -- & -- & -- & -- & -- & -- & Bahasa kacau & Prompt leakage \\
+\midrule
+\textbf{Status Evaluasi} & Diskualifikasi & Diskualifikasi & \textbf{Lolos} & \textbf{Lolos} & Diskualifikasi & Diskualifikasi & Diskualifikasi & Diskualifikasi \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+{\footnotesize *Akurasi faktual hanya berlaku pada iterasi yang berhasil melakukan \textit{tool calling}; iterasi lain tidak menghasilkan jawaban berbasis RAG.}
+
+\subsubsection{Analisis Kegagalan Integrasi Orkestrasi pada Model Alternatif}
+
+Dalam arsitektur ini, LLM tidak beroperasi sebagai entitas mandiri, melainkan sebagai komponen terorkestrasi yang diwajibkan mengambil data dari basis data vektor melalui perantara \textit{n8n workflow}. Oleh karena itu, kemampuan membaca dan mengeksekusi skema pemanggilan alat (\textit{tool calling}) merupakan prasyarat fungsional mutlak.
+
+Ministral 3.3 dan Qwen 3 mengalami kegagalan fungsional karena mengabaikan instruksi sistem untuk mengeksekusi \textit{tool calling}. Alih-alih merutekan permintaan ke \textit{pipeline} RAG, kedua model ini langsung mengenerasi teks berdasarkan bobot parametrik internalnya (Gambar \ref{fig:fail_ministral} dan \ref{fig:fail_qwen3}). Dalam konteks sistem informasi akademik institusi, anomali ini menghasilkan disinformasi (halusinasi) yang sangat berisiko. Meskipun Ministral 3.3 (3B) memiliki parameter paling ringan, kegagalan integrasi dengan arsitektur \textit{retrieval} mendiskualifikasi model ini dari tahap seleksi.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/Bab 4/4.3/ministral-3.3-q4_result1.png}
+    \caption{Ministral 3.3 Q4: Halusinasi Tanpa Pemanggilan Alat RAG}
+    \label{fig:fail_ministral}
+\end{figure}
+
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{gambar/Bab 4/4.3/qwen-3-q4_result1.png}
+    \caption{Qwen 3 Q4: Halusinasi Tanpa Pemanggilan Alat RAG}
+    \label{fig:fail_qwen3}
+\end{figure}
+
+Di sisi lain, Nemotron 3 Nano berhasil memicu \textit{tool calling} pada satu iterasi, namun mengalami kebocoran \textit{prompt} (\textit{prompt leakage}). Model ini mengekspos instruksi \textit{backend} dan struktur logis \textit{pipeline} n8n secara mentah kepada pengguna akhir (Gambar \ref{fig:fail_nemotron}). Dari sudut pandang rekayasa keamanan perangkat lunak, kegagalan model dalam memisahkan instruksi sistem internal dengan keluaran eksternal ini merupakan kerentanan (\textit{vulnerability}) yang tidak dapat diterima untuk lingkungan produksi.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{gambar/Bab 4/4.3/nemotron-3-nano-q8_result1.png}
+    \caption{Nemotron 3 Nano Q8: \textit{Prompt Leakage} pada 
+    Respons Pengguna}
+    \label{fig:fail_nemotron}
+\end{figure}
+
+\subsubsection{Analisis \textit{Trade-off} Kapasitas VRAM pada Varian Kuantisasi}
+
+Qwen 3.5 merupakan satu-satunya model yang terbukti mematuhi skema orkestrasi n8n secara konsisten tanpa adanya kesalahan. Evaluasi selanjutnya dikerucutkan pada efisiensi penggunaan sumber daya antara varian kompresi presisi 4-bit (Q4) dan 8-bit (Q8). 
+
+Tantangan utama pada arsitektur \textit{self-hosted single-node} ini adalah limitasi mutlak dari memori fisik (VRAM) NVIDIA RTX 2080 Ti yang hanya sebesar 11 GB. Komputasi paralel mengharuskan model LLM dan model \textit{embedding} (Qwen3-Embedding 0.6B) berada di dalam memori secara bersamaan. Dari data pada tabel \ref{tab:tradeoff_q4_q8} saturasi VRAM untuk varian Q8 diformulasikan sebagai berikut:
+
+$$ VRAM_{total\_Q8} = VRAM_{LLM\_Q8} + VRAM_{Embedding} + VRAM_{Overhead} $$
+$$ VRAM_{total\_Q8} = 7,20\text{ GB} + 1,45\text{ GB} + \approx 1,5\text{ GB} = 10,15\text{ GB} $$
+
+Total konsumsi sebesar 10,15 GB pada varian Q8 menghasilkan \textit{headroom} (sisa kapasitas) yang sangat tipis (< 1 GB) sebelum menyentuh batas kapasitas maksimal 11 GB. \textit{Headroom} yang sempit ini meningkatkan risiko \textit{Out-of-Memory} (OOM) secara dramatis ketika model dihadapkan pada panjang konteks (\textit{context window}) yang membengkak saat harus merangkum beberapa dokumen panjang secara simultan dari hasil pencarian ChromaDB.
+
+Sebaliknya, varian Q4 mereduksi saturasi VRAM LLM menjadi 5,50 GB, memberikan \textit{headroom} aman yang jauh lebih lebar. Kompresi ke INT4 ini terbukti tidak merusak integritas logika fungsional model, dan justru meningkatkan kecepatan generasi \textit{throughput} sebesar 23\% (dari 212,70 TPS menjadi 261,79 TPS).
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{Trade-off Qwen 3.5 Q4 vs Q8}
+\label{tab:tradeoff_q4_q8}
+\centering
+\begin{tabular}{lcc}
+\toprule
+\textbf{Dimensi} & \textbf{Q4} & \textbf{Q8} \\ 
+\midrule
+VRAM & 5,50 GB (lebih hemat) & 7,20 GB \\ 
+TPS & 261,79 (lebih tinggi) & 212,70 \\ 
+Rata-rata waktu eksekusi & 17,28 s & 21,80 s \\ 
+Konsistensi \textit{Tool Calling} & 2/2 iterasi & 2/2 iterasi \\ 
+Kualitas Respons & Setara (tidak terdeteksi degradasi) & Setara (tidak terdeteksi degradasi) \\ 
+\textit{Headroom} VRAM & 5,50 GB tersisa & 3,80 GB tersisa \\ 
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{gambar/Bab 4/4.3/qwen-3.5-q4_nvidia.png}
+    \caption{Utilisasi VRAM Qwen 3.5 Q4 saat Inferensi}
+    \label{fig:nvidia_smi_qwen}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{gambar/Bab 4/4.3/qwen-3.5-q4_grafana.png}
+    \caption{Metrik Grafana Penggunaan Sumber Daya Qwen 3.5 Q4}
+    \label{fig:grafana_qwen}
+\end{figure}
+
+\subsubsection{Keputusan Blueprint: Model LLM}
+
+\begin{table}[H]
+\renewcommand{\arraystretch}{1.3}
+\caption{Parameter Akurasi yang Ditetapkan dalam Blueprint}
+\label{tab:keputusan_akurasi}
+\centering
+\begin{tabular}{lcl}
+\toprule
+\textbf{Parameter} & \textbf{Nilai} & \textbf{Justifikasi} \\ 
+\midrule
+Model \textit{embedding} & Qwen3-Embedding 0.6B & Akurasi 80\%, unggul semantik Bahasa Indonesia \\ 
+Model LLM & Qwen 3.5 4B & Satu-satunya model yang lulus evaluasi \textit{tool calling} \\ 
+Varian kuantisasi & Q4 (4-bit) & Mencegah OOM, TPS naik 23\%, integrasi stabil. \\ 
+\textit{Chunk size} & 800 token & Parameter \textit{ingestion} yang digunakan selama evaluasi \\ 
+\textit{Chunk overlap} & 120 token & Parameter \textit{ingestion} yang digunakan selama evaluasi \\ 
+\bottomrule
+\end{tabular}
+\end{table}
+% ============================================================
+\section{Validasi Dimensi Ketahanan}
+\label{sec:validasi_ketahanan}
+% ============================================================
+
+Dimensi ketahanan memvalidasi kemampuan \textit{blueprint} untuk mempertahankan ketersediaan layanan di bawah tekanan beban nyata. Validasi ini mencakup dua skenario: pengujian batas kapasitas infrastruktur terhadap beban konkuren, dan efektivitas mekanisme \textit{rate limiting} terhadap penggunaan tidak wajar.
+
+% ------------------------------------------------------------
+\subsection{Skenario IV: Validasi Kapasitas Antrean terhadap Batas Toleransi Jaringan}
+\label{subsec:skenario4}
+% ------------------------------------------------------------
+
+\subsubsection{Desain Pengujian}
+
+Skenario ini dieksekusi menggunakan skrip \textit{multithreading} berbasis Python untuk mengirimkan permintaan HTTP POST paralel ke \textit{webhook} n8n. Setiap permintaan menggunakan ID sesi WhatsApp yang berbeda agar tercatat sebagai entitas pengguna independen. 
+
+Tujuan utama pengujian ini adalah mengkalibrasi parameter \textit{Global Concurrency Limit} pada Redis yang telah dirancang di Bab III. Pengujian dilakukan secara bertahap (5, 10, dan 15 permintaan). Untuk menemukan batas toleransi maksimal infrastruktur (\textit{baseline}), mekanisme intervensi Redis dinonaktifkan sementara pada beban puncak, sebelum akhirnya diaktifkan kembali menggunakan parameter yang telah dikalibrasi.
+
+\begin{lstlisting}[
+  basicstyle=\ttfamily\small,
+  frame=single,
+  caption={Algoritma \textit{Stress Testing} Konkurensi Asinkron},
+  label={alg:stress_test_id},
+  showstringspaces=false
+]
+ALGORITMA 3: Pengujian Beban Konkurensi Asinkron
+MASUKAN: daftar_nomor_wa, jumlah_konkuren, webhook_url
+KELUARAN: tabel_metrik (latensi, kode_status)
+
+INISIALISASI thread_pool DENGAN PEKERJA = jumlah_konkuren
+
+UNTUK SETIAP nomor_wa DALAM daftar_nomor_wa SECARA PARALEL:
+    KIRIM_TUGAS (KIRIM_PERMINTAAN(nomor_wa, webhook_url)) KE thread_pool
+
+FUNGSI KIRIM_PERMINTAAN(nomor_wa, url):
+    waktu_mulai = AMBIL_WAKTU_SEKARANG()
+    respons = HTTP_POST(url, payload={nomor_wa})
+    waktu_selesai = AMBIL_WAKTU_SEKARANG()
+    
+    latensi = waktu_selesai - waktu_mulai
+    KEMBALIKAN {status: respons.kode_status, latensi: latensi}
+\end{lstlisting}
+
+\subsubsection{Hasil Pengujian}
+
+\begin{table}[htbp]
+\renewcommand{\arraystretch}{1.3}
+\caption{Hasil Pengujian Beban Konkuren dengan Integrasi RAG}
+\label{tab:hasil_stress_test}
+\centering
+\begin{tabularx}{\textwidth}{X c c l}
+\toprule
+\textbf{Skenario Beban} & \textbf{Waktu Total} & \textbf{Tingkat Respons} & \textbf{Keterangan} \\ 
+\midrule
+5 permintaan  & 54,64 s  & 100\% & Seluruh antrean diproses AI \\ 
+10 permintaan & 108,63 s & 100\% & Seluruh antrean diproses AI \\ 
+15 permintaan (Fase pencarian \textit{baseline} / Redis nonaktif) & 133,99 s & 60\% & Error 524 Timeout (Cloudflare) \\ 
+15 permintaan (Parameter Redis = 10) & 106,34 s & 100\% & 10 diproses AI, 5 diarahkan ke \textit{fail-fast} \\ 
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Analisis Beban Normal (5 dan 10 Permintaan)}
+
+Pada beban 5 dan 10 permintaan, sistem mencapai \textit{Response Rate} 100\% dengan pola latensi yang linier (log eksekusi terminal selengkapnya dapat dilihat pada Gambar \ref{fig:5_concurrent}). Waktu penyelesaian 54,64 detik untuk 5 permintaan dan 108,63 detik untuk 10 permintaan memvalidasi bekerjanya parameter proteksi \texttt{OLLAMA\_NUM\_PARALLEL=1}. Model LLM terbukti memproses antrean dengan sekuensial, di mana latensi pengguna ke-$n$ merupakan akumulasi dari waktu pemrosesan seluruh permintaan sebelumnya. Mengingat durasi 108,63 detik belum menyentuh batas \textit{timeout} Cloudflare (120 detik), seluruh antrean berhasil menerima respons faktual.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{gambar/Bab 4/4.4/rag_5_req.png}
+    \caption{Respons Chatbot dalam Menghadapi 5 Request Bersamaan}
+    \label{fig:5_concurrent}
+\end{figure}
+
+
+\subsubsection{Analisis Batas Toleransi Infrastruktur}
+
+Untuk menemukan batas toleransi maksimal, skenario 15 permintaan dieksekusi tanpa intervensi perlindungan Redis. Pada tekanan beban ini, total waktu pemrosesan mencapai 133,99 detik. Permintaan ke-10 hingga ke-15 yang masih tertahan di dalam antrean pemrosesan melampaui batas \textit{timeout} proksi jaringan, sehingga memicu \textit{Error 524} pada 6 permintaan awal dan menurunkan \textit{Success Rate} menjadi 60\% (Gambar 4.22). Temuan ini membuktikan secara empiris bahwa batas skalabilitas sistem \textit{single-node} ini tidak ditentukan oleh kehabisan VRAM, melainkan dibatasi secara mutlak oleh \textit{timeout} arsitektur jaringan.
+
+\subsubsection{Kalibrasi dan Penentuan Batas Antrean}
+
+Berdasarkan pengujian beban 10 permintaan pada Tabel 4.10, total waktu pemrosesan tercatat sebesar 108,63 detik, yang menghasilkan latensi rata-rata riil ($t_{avg}$) sebesar 10,86 detik per kueri. Mengacu pada rumusan kapasitas teoretis antrean (Persamaan \ref{eq:limt_queue}), batas antrean maksimal ($N_{max}$) adalah:
+
+\begin{equation*}
+  N_{max} = \left\lfloor \frac{120 \text{ detik}}{10,86 \text{ detik}} \right\rfloor = 11,04
+  \label{eq:limt_queue}
+\end{equation*}
+
+Perhitungan teoretis ini menunjukkan bahwa kapasitas antrean maksimal yang aman sebelum terjadi \textit{timeout} adalah 11 permintaan. Sebagai langkah mitigasi terhadap fluktuasi panjang \textit{prompt} dinamis yang berpotensi memperlambat $t_{avg}$, batas \textit{Global Concurrency Limit} diturunkan secara konservatif dan dikunci pada angka \textbf{10 permintaan}. 
+
+Pengujian ulang pada beban 15 permintaan dengan status Redis aktif memvalidasi bahwa batas 10 ini sukses beroperasi. Sistem melakukan intersepsi \textit{fail-fast} pada 5 kueri terakhir, mengirimkan respons penolakan seketika tanpa masuk ke antrean LLM, sehingga mencegah terjadinya pemborosan daya dan kegagalan \textit{timeout} (Gambar 4.23).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{gambar/Bab 4/4.4/rag_15_req_after.png}
+    \caption{Respons Chatbot setelah penerapan global limit}
+    \label{fig:after_global_limit}
+\end{figure}
+% ------------------------------------------------------------
+\subsection{Skenario V: Validasi Mekanisme Intersepsi Beban Berlebih pada Redis}
+\label{subsec:skenario5}
+% ------------------------------------------------------------
+
+\subsubsection{Desain Pengujian}
+
+Skenario ini bertujuan untuk mengkalibrasi dan memvalidasi parameter \textit{Time-To-Live} (TTL) pada mekanisme \textit{Rate Limiting} per-pengguna berbasis Redis yang telah didesain pada Bab III. Pengujian dieksekusi dengan mensimulasikan perilaku anomali pengguna, yaitu mengirimkan lima pesan beruntun dari satu identitas \textit{chat\_id} dengan interval di bawah 2 detik. 
+
+\subsubsection{Fase Pencarian Baseline (Redis Nonaktif)}
+
+Untuk memetakan dampak eksploitasi tanpa perlindungan, pengujian tahap awal dieksekusi dengan menonaktifkan lapisan \textit{Rate Limiting} sementara. Hasilnya, seluruh pesan masuk menembus ke antrean utama mesin inferensi. Sistem terpaksa mengeksekusi proses RAG berulang untuk pertanyaan yang identik, menghasilkan pemborosan komputasi GPU yang masif. Selain itu, antarmuka pengguna WhatsApp dibanjiri oleh respons repetitif yang merusak kualitas pengalaman pengguna (tangkapan layar log percakapan terlampir pada Gambar \ref{fig:before_rate_limit}). Temuan ini mengonfirmasi urgensi aktivasi mekanisme \textit{Rate Limiting} pada arsitektur \textit{blueprint}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{gambar/Bab 4/4.5/chat_response_before.png}
+    \caption{Respons Chatbot Terhadap Spamming}
+    \label{fig:before_rate_limit}
+\end{figure}
+
+\subsubsection{Kalibrasi Parameter TTL Cooldown}
+
+Penetapan durasi \textit{cooldown} (TTL) pada Redis tidak ditentukan secara arbitrer, melainkan diformulasikan berdasarkan \textit{trade-off} antara perlindungan perangkat keras dan kenyamanan pengguna. Jika TTL lebih pendek dari latensi inferensi, pengguna masih memiliki celah untuk mengirimkan kueri ganda yang akan membebani antrean. Sebaliknya, TTL yang terlalu panjang akan menurunkan kualitas layanan.
+
+Berdasarkan hasil Skenario III (Tabel 4.7), latensi pemrosesan kueri kompleks yang memicu \textit{tool calling} (batas atas latensi atau $t_{avg\_max}$) untuk model Qwen 3.5 (4B) Q4 tercatat sebesar 17,28 detik. Memasukkan nilai metrik empiris ini ke dalam rumusan \textit{Rate Limiting} teoretis (Persamaan 3.2), sistem menetapkan nilai TTL sebesar \textbf{20 detik} ($\epsilon \approx 2,72$ detik). Margin keamanan ini memastikan sistem memiliki jeda waktu yang cukup untuk membersihkan memori dan mengirimkan respons secara utuh, sembari menutup celah bagi serangan \textit{spamming} beruntun.
+
+\subsubsection{Validasi Kinerja Parameter Final}
+
+Dengan parameter TTL terkunci pada nilai 20 detik, pengujian beban \textit{spam} dieksekusi ulang. Menggunakan arsitektur \textit{Two-Key State Tracking} yang telah dirancang di Bab III, Redis berhasil melakukan intersepsi dan memblokir empat pesan anomali seketika (\textit{fail-fast}) tanpa membebani arus komputasi GPU seperti pada Gambar \ref{fig:after_rate_limt}. 
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{gambar/Bab 4/4.5/chat_response_after.png}
+    \caption{Respons Chatbot terhadap Spamming Setelah Penerapan Rate Limitting}
+    \label{fig:after_rate_limt}
+\end{figure}
+
+Kronologi respons yang diterima pengguna juga terjaga dengan natural: jawaban komprehensif untuk pesan pertama dikirimkan terlebih dahulu, disusul oleh pesan peringatan \textit{cooldown} dari sistem. Keberhasilan skenario ini memvalidasi efektivitas lapisan pertahanan sistem pada tingkat per-pengguna.
+
+\subsubsection{Keputusan Blueprint: Dimensi Ketahanan}
+
+Berdasarkan hasil pengujian empiris pada Skenario IV dan Skenario V, parameter arsitektur untuk Dimensi Ketahanan ditetapkan secara final sebagaimana dirangkum pada Tabel \ref{tab:keputusan_ketahanan}.
+
+\begin{table}[H]
+\renewcommand{\arraystretch}{1.3}
+\caption{Parameter Ketahanan yang Ditetapkan dalam Blueprint}
+\label{tab:keputusan_ketahanan}
+\centering
+\begin{tabularx}{\textwidth}{p{4.5cm} c X}
+\toprule
+\textbf{Parameter} & \textbf{Nilai} & \textbf{Justifikasi} \\ 
+\midrule
+Batas antrean global (\textit{Concurrency Limit}) & 10 permintaan & Merupakan nilai maksimal \textit{throughput} dalam jendela toleransi \textit{timeout} jaringan (120 detik). \\ 
+\textit{Cooldown} per pengguna (TTL) & 20 detik & Margin aman yang melampaui rata-rata latensi inferensi model AI (17,28 detik). \\ 
+Mekanisme penolakan (\textit{Routing}) & \textit{Fail-fast} & Intersepsi di tingkat memori (Redis) untuk mencegah pemborosan komputasi GPU. \\ 
+\bottomrule
+\end{tabularx}
+\end{table}
+% ============================================================
+\section{Blueprint Final}
+\label{sec:blueprint_final}
+% ============================================================
+
+Berdasarkan seluruh proses validasi pada Skenario I hingga V, seluruh parameter \textit{blueprint} yang sebelumnya bersifat terbuka kini telah ditetapkan secara empiris. Blueprint arsitektur orkestrasi yang tervalidasi dalam lingkungan SAKAI dirangkum pada Tabel \ref{tab:blueprint_final}.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{xltabular}{\textwidth}{l l c X}
+\caption{Blueprint Final Arsitektur Orkestrasi SAKAI} \label{tab:blueprint_final} \\
+\toprule
+\textbf{Lapisan} & \textbf{Parameter} & \textbf{Nilai Final} & \textbf{Dasar Penetapan} \\
+\midrule
+\endfirsthead
+
+\multicolumn{4}{c}{\tablename\ \thetable\ -- lanjutan} \\
+\toprule
+\textbf{Lapisan} & \textbf{Parameter} & \textbf{Nilai Final} & \textbf{Dasar Penetapan} \\
+\midrule
+\endhead
+
+\midrule
+\multicolumn{4}{r}{\textit{bersambung ke halaman berikutnya}} \\
+\endfoot
+
+\bottomrule
+\endlastfoot
+
+\multirow{3}{*}{Virtualisasi} 
+    & \textit{Hypervisor} & Proxmox VE & Keputusan desain (isolasi + GPU \textit{passthrough}) \\ \cmidrule{2-4}
+    & Entitas beban kerja AI & VM Ubuntu Server & Keputusan desain (\textit{full kernel isolation}) \\ \cmidrule{2-4}
+    & Entitas akses jaringan & LXC (cloudflared) & Keputusan desain (isolasi \textit{daemon} ringan) \\ 
+\midrule
+\multirow{5}{*}{Kontainer} 
+    & \textit{Inference engine} & Ollama & Keputusan desain (GPU \textit{offloading}, REST API) \\ \cmidrule{2-4}
+    & \textit{Vector store} & ChromaDB & Keputusan desain (\textit{vector database}) \\ \cmidrule{2-4}
+    & \textit{Queue \& cache} & Redis & Keputusan desain (\textit{sub-ms latency}) \\ \cmidrule{2-4}
+    & \texttt{OLLAMA\_NUM\_PARALLEL} & 1 & Keputusan desain (stabilitas VRAM \textit{single-node}) \\ \cmidrule{2-4}
+    & \texttt{OLLAMA\_KV\_CACHE\_TYPE} & q4\_0 & Keputusan desain (efisiensi VRAM) \\ 
+\midrule
+\multirow{5}{*}{Workflow} 
+    & Orkestrator logika & n8n & Keputusan desain (\textit{self-hosted, visual pipeline}) \\ \cmidrule{2-4}
+    & Model \textit{embedding} & Qwen3-Embedding 0.6B & \textbf{Skenario II: akurasi 80\%} \\ \cmidrule{2-4}
+    & Model LLM & Qwen 3.5 4B Q4 & \textbf{Skenario III: satu-satunya yang lulus \textit{tool calling}} \\ \cmidrule{2-4}
+    & Batas konkuren global & 10 permintaan & \textbf{Skenario IV: \textit{window} 120 detik} \\ \cmidrule{2-4}
+    & \textit{Cooldown} per pengguna & 20 detik TTL & \textbf{Skenario V: margin atas latensi inferensi} \\ 
+\midrule
+\multirow{2}{*}{Infrastruktur} 
+    & \textit{Clock speed} GPU & 1400 MHz & \textbf{Skenario I: TPS tertinggi pada zona stabil} \\ \cmidrule{2-4}
+    & \textit{Power limit} GPU & 120 W & \textbf{Skenario I: \textit{headroom} maksimal, \textit{Max Power} 121W} \\ 
+\end{xltabular}
+\end{center}
+
+Parameter yang dicetak tebal pada kolom "Dasar Penetapan" merupakan parameter yang nilainya ditentukan melalui proses validasi empiris pada bab ini. Parameter lainnya merupakan keputusan desain yang telah ditetapkan pada Bab III berdasarkan pertimbangan arsitektur.
+
+\textit{Blueprint} ini dirancang untuk dapat diadopsi oleh institusi pendidikan lain dengan infrastruktur yang serupa. Tiga parameter yang paling mungkin memerlukan penyesuaian adalah \textit{clock speed} dan \textit{power limit} GPU (bergantung pada model GPU dan PSU yang tersedia), serta batas konkuren global (bergantung pada karakteristik \textit{timeout} infrastruktur jaringan yang digunakan). Seluruh parameter lain bersifat relatif portabel selama infrastruktur memenuhi spesifikasi minimum: GPU NVIDIA dengan VRAM minimal 8 GB, RAM 16 GB, dan dukungan CUDA 12.x.

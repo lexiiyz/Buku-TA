@@ -1,83 +1,100 @@
 \chapter{PENDAHULUAN}
 \label{chap:pendahuluan}
 
-% Ubah bagian-bagian berikut dengan isi dari pendahuluan
-
-Penelitian ini dilatarbelakangi oleh \lipsum[1][1-5]
-
 \section{Latar Belakang}
 \label{sec:latarbelakang}
 
-Pesatnya perkembangan roket yang merupakan \lipsum[1]
-
-\lipsum[2]
+Institusi pendidikan tinggi dengan jumlah mahasiswa yang besar menghadapi tantangan signifikan dalam mengelola volume pertanyaan administratif secara efisien dan konsisten. Studi evaluasi beban kerja pada salah satu institusi pendidikan tinggi di Indonesia mengungkap adanya kesenjangan distribusi yang signifikan, di mana beban kerja yang berlebih terkonsentrasi pada sebagian kecil staf administrasi sementara kapasitas yang tersedia tidak sebanding dengan volume permintaan layanan \parencite{Hakima2024}. Kemacetan layanan ini seringkali tidak berpangkal pada defisit jumlah pegawai, melainkan pada ketiadaan sistem triase terotomatisasi yang mampu menyaring pertanyaan tingkat dasar sebelum mencapai meja staf manusia \parencite{Hakima2024}. Di lingkungan Institut Teknologi Sepuluh Nopember (ITS), kondisi serupa terkonfirmasi melalui evaluasi kepuasan mahasiswa yang menunjukkan bahwa Direktorat Akademik mencatat indeks kepuasan terendah dibandingkan unit layanan lainnya \parencite{Adityas2019}. Kondisi ini mendorong kebutuhan mendesak akan solusi layanan informasi berbasis kecerdasan buatan yang dapat beroperasi secara mandiri dan berkelanjutan.
+ 
+Kemajuan \textit{Large Language Model} (LLM) telah terbukti efektif dalam mengotomatisasi layanan informasi pada sektor pendidikan \parencite{Debets2025}, \parencite{Laun2025}. Walaupun demikian, adopsi LLM yang mengandalkan \textit{cloud} API eksternal justru memunculkan kendala struktural baru bagi institusi. Kendala tersebut meliputi ancaman kedaulatan data (\textit{data sovereignty}) terkait informasi akademik mahasiswa, biaya operasional yang tidak terprediksi, hingga risiko kelumpuhan sistem berskala besar akibat \textit{single point of failure} pada layanan pihak ketiga \parencite{GoogleCloudMLOps}. Berbagai kerentanan ini menjadi landasan kuat bagi institusi untuk beralih ke arsitektur \textit{self-hosted}. Melalui pendekatan ini, LLM dioperasikan sepenuhnya pada infrastruktur internal guna mempertahankan kendali penuh terhadap model, privasi data, serta kepatuhan regulasi \parencite{dangerousTech}, \parencite{umatechnology}.
+ 
+Namun, menjalankan LLM secara \textit{self-hosted} pada infrastruktur perangkat keras \textit{consumer grade} bukan sekadar persoalan instalasi perangkat lunak melainkan persoalan orkestrasi. Orkestrasi disini meliputi bagaimana mengintegrasikan dan mengoordinasikan berbagai komponen layanan yang saling bergantung, mulai dari \textit{inference engine}, basis data vektor, sistem antrian, hingga lapisan observabilitas agar dapat berjalan secara harmonis dan berfungsi sebagai satu kesatuan yang stabil, akurat, dan tahan beban dalam keterbatasan sumber daya yang tidak elastis. Di lapisan paling bawah, masalah ini membutuhkan fondasi virtualisasi yang tepat. Menjalankan semua layanan langsung di atas sistem operasi \textit{bare-metal} berarti tidak ada isolasi antar komponen, dan satu kegagalan bisa menjatuhkan seluruh sistem. Proxmox VE dipilih sebagai \textit{hypervisor} karena mampu memisahkan beban kerja AI yang berat ke dalam sebuah VM tersendiri yang dilengkapi akses langsung ke GPU melalui teknik PCIe \textit{passthrough} tanpa \textit{overhead} virtualisasi yang signifikan. Penelitian sebelumnya telah membuktikan bahwa \textit{containerization} menggunakan Docker mampu memberikan efisiensi sumber daya yang signifikan pada perangkat keras tingkat konsumen \parencite{Balatamoghna2022}, dan bahwa kontainer mempertahankan kinerja kompetitif untuk beban kerja AI intensif \parencite{Lee2025}. Namun, teknologi kontainer semata belum menjawab tantangan orkestrasi multi-layanan yang diperlukan untuk \textit{deployment} LLM yang stabil.
+ 
+Tantangan orkestrasi ini mencakup tiga dimensi yang saling berkaitan. Pertama, dimensi stabilitas, yaitu inferensi LLM pada perangkat keras \textit{consumer-grade} beroperasi pada sumber daya yang tidak elastis dan tidak dapat di-\textit{scale out} saat menghadapi lonjakan beban. Untuk itu, perlu adanya strategi pengelolaan sumber daya sebagai inti arsitektur. Kedua, dimensi akurasi. LLM yang beroperasi tanpa konteks institusi rentan menghasilkan respons yang tidak akurat (\textit{halusinasi}) \parencite{Rapp2025}, sehingga integrasi \textit{Retrieval-Augmented Generation} (RAG) harus menjadi bagian dari arsitektur orkestrasi. Ketiga, dimensi ketahanan. Layanan LLM pada \textit{single-node} rentan terhadap degradasi performa saat menghadapi lonjakan permintaan konkuren, sehingga mekanisme kendali trafik dan manajemen antrian harus menjadi komponen yang tidak terpisahkan dari rancangan sistem.
+ 
+Literatur yang ada belum secara komprehensif mengintegrasikan \textit{blueprint} arsitektur orkestrasi yang menjawab ketiga dimensi tersebut secara terpadu pada infrastruktur \textit{consumer grade}. Weeger et al. \parencite{Weeger2026} mengusulkan \textit{blueprint} orkestrasi \textit{on-premises} untuk sistem RAG menggunakan Docker Compose, namun dirancang dengan asumsi infrastruktur \textit{enterprise-grade} dan tidak membahas lapisan \textit{hypervisor} maupun pengelolaan sumber daya GPU yang terbatas. Di sisi lain, studi pada perangkat keras \textit{consumer-grade} seperti Knoop dan Holtmann \parencite{KnoopHoltmann2026} serta Udandarao dan Misra \parencite{UdandaraoMisra2025} berfokus pada performa inferensi dan aksesibilitas ekonomis, namun tidak membahas orkestrasi multi-layanan yang diperlukan untuk \textit{deployment} terintegrasi. Dengan demikian, terdapat kesenjangan nyata pada irisan antara keduanya, yaitu belum adanya \textit{blueprint} yang dirancang dan divalidasi khusus untuk orkestrasi LLM \textit{self-hosted} yang mencakup integrasi RAG, manajemen antrian, dan observabilitas secara terpadu pada infrastruktur \textit{consumer-grade} dengan lapisan virtualisasi.
+ 
+Sebagai jawaban atas kesenjangan tersebut, penelitian ini merancang sebuah \textit{blueprint} arsitektur orkestrasi layanan LLM \textit{self-hosted} yang divalidasi pada infrastruktur \textit{consumer-grade} berbasis Proxmox VE. Blueprint ini mengintegrasikan lapisan virtualisasi (Proxmox VE), lapisan orkestrasi kontainer (Docker Compose), dan lapisan orkestrasi \textit{workflow} (n8n) sebagai satu hierarki yang kohesif, dengan kemampuan RAG untuk konteks institusi dan mekanisme kendali trafik untuk ketahanan sistem. Layanan \textit{helpdesk} akademik Departemen Teknik Komputer ITS berfungsi sebagai domain validasi, namun arsitektur yang dihasilkan dirancang untuk dapat diadopsi oleh institusi lain dengan infrastruktur serupa.
 
 \section{Permasalahan}
 \label{sec:permasalahan}
 
-Dari permasalahan tersebut maka \lipsum[1][1-6]
+Adopsi layanan LLM secara \textit{self-hosted} pada institusi pendidikan dengan infrastruktur \textit{consumer-grade} menghadapi permasalahan mendasar pada lapisan orkestrasi yaitu belum adanya \textit{blueprint} arsitektur yang terbukti mampu mengintegrasikan seluruh komponen layanan secara kohesif, stabil, dan dapat direplikasi tanpa ketergantungan pada infrastruktur \textit{enterprise-grade}. Kompleksitas orkestrasi ini mencakup tiga tantangan teknis yang saling berkaitan:
+
+\begin{enumerate}
+    \item \textbf{Stabilitas} — Inferensi LLM pada perangkat keras \textit{consumer-grade} beroperasi pada sumber daya yang terbatas  dan tidak elastis serta tidak dapat di-\textit{scale out} secara horizontal saat menghadapi lonjakan beban, sehingga strategi pengelolaan sumber daya dan kendali beban harus dirancang sejak awal sebagai inti dari arsitektur orkestrasi.
+
+    \item \textbf{Akurasi} — LLM yang diorkestrasikan tanpa integrasi konteks institusi rentan menghasilkan respons tidak akurat (\textit{halusinasi}), sehingga \textit{pipeline} \textit{Retrieval-Augmented Generation} (RAG) harus menjadi bagian dari arsitektur orkestrasi dan menambah kompleksitas integrasi antar komponen secara signifikan.
+
+    \item \textbf{Ketahanan} — Layanan LLM yang diorkestrasikan pada \textit{single-node} rentan terhadap degradasi performa saat menghadapi lonjakan permintaan konkuren, sehingga mekanisme kendali trafik dan manajemen antrian harus menjadi bagian yang tidak terpisahkan dari arsitektur orkestrasi itu sendiri.
+\end{enumerate}
 
 \section{Tujuan}
 \label{sec:Tujuan}
 
-Tujuan dari \lipsum[1][1-3] adalah:
+Tujuan utama penelitian ini adalah menghasilkan \textit{blueprint} arsitektur orkestrasi layanan LLM \textit{self-hosted} yang tervalidasi pada infrastruktur \textit{consumer-grade}, sebagai acuan implementasi yang dapat diadopsi oleh institusi pendidikan dengan keterbatasan sumber daya. Untuk mencapai hal tersebut, tujuan spesifik yang ingin dicapai adalah:
 
-\begin{enumerate}[nolistsep]
+\begin{enumerate}
+    \item Merancang \textit{blueprint} orkestrasi \textit{multi-container} berbasis Docker Compose di atas infrastruktur virtualisasi Proxmox VE, mencakup \textit{inference engine}, \textit{pipeline} RAG, manajemen antrian, dan \textit{stack} observabilitas sebagai satu kesatuan sistem yang kohesif dan dapat direplikasi.
 
-  \item Membuat \lipsum[2][1-3]
+    \item Memvalidasi dimensi \textbf{stabilitas} blueprint melalui penentuan konfigurasi pengelolaan sumber daya GPU yang menjamin keberlangsungan operasional inferensi LLM secara berkelanjutan pada perangkat keras \textit{consumer-grade}.
 
-  \item \lipsum[3][1-3]
+    \item Memvalidasi dimensi \textbf{akurasi} blueprint melalui implementasi dan evaluasi \textit{pipeline} RAG berbasis chromadb, termasuk pemilihan model \textit{embedding} yang paling sesuai berdasarkan akurasi \textit{retrieval} dan efisiensi sumber daya pada dokumen berbahasa Indonesia.
 
+    \item Memvalidasi dimensi \textbf{ketahanan} blueprint melalui pengujian mekanisme manajemen antrian dan \textit{rate limiting} berbasis Redis terhadap skenario beban konkuren dan serangan \textit{spam} yang terkendali.
 \end{enumerate}
+
 
 \section{Batasan Masalah}
 \label{sec:batasanmasalah}
 
-Batasan-batasan dari \lipsum[1][1-3] adalah:
+Agar penelitian tetap fokus dan dapat diselesaikan dalam batas waktu yang ditentukan, berikut adalah batasan masalah yang ditetapkan:
+\begin{enumerate}
+    \item Blueprint orkestrasi yang dihasilkan dirancang dan divalidasi pada lingkungan \textit{single-node} dengan infrastruktur \textit{consumer-grade}, dan tidak mencakup skenario \textit{horizontal scaling} atau penambahan node fisik.
 
-\begin{enumerate}[nolistsep]
+    \item Penelitian ini berfokus pada aspek orkestrasi, \textit{deployment}, dan integrasi RAG. tidak mencakup proses pelatihan ulang (\textit{training}) atau \textit{fine-tuning} bobot Model Bahasa.
 
-  \item Mempermudah \lipsum[2][1-3]
+    \item Evaluasi model \textit{embedding} dibatasi pada perbandingan Qwen3-Embedding (0.6B) dan Nomic-Embed-Text (v1.5), sedangkan evaluasi model LLM dibatasi pada Qwen 3 (4B), Qwen 3.5 (4B), Ministral 3.3 (3B), dan Nemotron 3 Nano (4B) dalam varian kuantisasi 4-bit dan 8-bit.
 
-  \item \lipsum[3][1-5]
+    \item Validasi blueprint dilakukan pada konteks layanan informasi akademik Departemen Teknik Komputer ITS. Adopsi pada institusi atau domain lain memerlukan penyesuaian basis pengetahuan dan konfigurasi sistem.
 
-  \item \lipsum[4][1-5]
-
+    \item Metrik validasi difokuskan pada stabilitas sistem akurasi \textit{retrieval} dokumen, dan ketahanan terhadap beban konkuren — sesuai dengan tiga dimensi tantangan orkestrasi yang dirumuskan dalam penelitian ini.
 \end{enumerate}
+
 
 \section{Sistematika Penulisan}
 \label{sec:sistematikapenulisan}
 
-Laporan penelitian tugas akhir ini terbagi menjadi \lipsum[1][1-3] yaitu:
+Laporan penelitian tugas akhir ini terbagi menjadi lima bab yang disusun secara sistematis, yaitu:
 
 \begin{enumerate}[nolistsep]
 
   \item \textbf{BAB I Pendahuluan}
 
-        Bab ini berisi \lipsum[2][1-5]
+        Bab ini berisi latar belakang permasalahan yang mendasari penelitian, meliputi tantangan pengelolaan layanan informasi akademik di institusi pendidikan tinggi dan urgensi solusi berbasis AI. Bab ini juga mencakup rumusan masalah, tujuan penelitian, batasan masalah, dan sistematika penulisan laporan.
 
         \vspace{2ex}
 
   \item \textbf{BAB II Tinjauan Pustaka}
 
-        Bab ini berisi \lipsum[3][1-5]
+        Bab ini berisi kajian terhadap penelitian terdahulu yang relevan serta teori dan konsep dasar yang menjadi landasan penelitian. Pembahasan mencakup konsep \textit{Large Language Model}, arsitektur \textit{self-hosted}, virtualisasi dan kontainerisasi, \textit{Retrieval-Augmented Generation}, observabilitas sistem, serta seluruh perangkat lunak pendukung yang digunakan dalam sistem SAKAI.
 
         \vspace{2ex}
 
   \item \textbf{BAB III Desain dan Implementasi Sistem}
 
-        Bab ini berisi \lipsum[4][1-5]
+        Bab ini berisi penjelasan metodologi perancangan dan implementasi blueprint arsitektur orkestrasi LLM pada sistem SAKAI secara menyeluruh. Pembahasan dibagi menjadi empat node utama, yaitu orkestrasi pada layer infrastruktur, orkestrasi layanan pada docker, orkestrasi logika pada n8n, dan lapisan akses dan keamanan.
 
         \vspace{2ex}
 
-  \item \textbf{BAB IV Pengujian dan Analisa}
+  \item \textbf{BAB IV Pengujian dan Analisis}
 
-        Bab ini berisi \lipsum[5][1-5]
+        Bab ini berisi pemaparan skenario pengujian, hasil pengumpulan data, dan analisis komprehensif terhadap lima aspek utama, yaitu stabilitas konfigurasi daya dan frekuensi GPU, performa dan akurasi model \textit{embedding}, kinerja model LLM, ketahanan sistem terhadap beban konkuren, serta efektivitas mekanisme \textit{rate limiting}.
 
         \vspace{2ex}
 
   \item \textbf{BAB V Penutup}
 
-        Bab ini berisi \lipsum[6][1-5]
+        Bab ini berisi kesimpulan yang merangkum hasil penelitian berdasarkan rumusan masalah yang telah ditetapkan, serta saran pengembangan untuk penelitian atau implementasi lanjutan dari sistem SAKAI.
 
 \end{enumerate}

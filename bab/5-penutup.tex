@@ -1,34 +1,28 @@
 \chapter{PENUTUP}
 \label{chap:penutup}
 
-% Ubah bagian-bagian berikut dengan isi dari penutup
-
 \section{Kesimpulan}
 \label{sec:kesimpulan}
 
-Berdasarkan hasil pengujian yang \lipsum[1][1-3] sebagai berikut:
+Berdasarkan perancangan, implementasi, dan pengujian empiris terhadap arsitektur orkestrasi layanan \textit{Large Language Model} (LLM) \textit{self-hosted} pada infrastruktur \textit{consumer-grade} untuk sistem SAKAI, diperoleh kesimpulan sebagai berikut:
 
 \begin{enumerate}[nolistsep]
 
-  \item Pembuatan \lipsum[2][1-3]
+  \item Keberhasilan \textit{Blueprint} Orkestrasi \textit{Multi-Layer}: Penelitian ini telah berhasil merancang dan memvalidasi \textit{blueprint} arsitektur yang mengintegrasikan lapisan virtualisasi (Proxmox VE), kontainerisasi (Docker Compose), dan orkestrasi logika (n8n). Pendekatan isolasi hierarkis ini terbukti mampu mengonsolidasikan seluruh komponen layanan AI, termasuk \textit{inference engine}, basis data vektor, dan sistem antrean menjadi satu kesatuan operasional yang padu tanpa ketergantungan pada API \textit{cloud} eksternal.
 
-  \item \lipsum[2][4-6]
+  \item Pencapaian Stabilitas melalui Intervensi Perangkat Keras: Infrastruktur \textit{consumer-grade} dengan ketersediaan daya yang tidak elastis terbukti rentan terhadap kegagalan sistem (\textit{Over Current Protection} / \textit{Kernel Panic}) saat menghadapi lonjakan beban inferensi (frekuensi $\ge 1600$ MHz). Dimensi stabilitas berhasil diatasi secara empiris dengan membatasi daya GPU (NVIDIA RTX 2080 Ti) pada 120 Watt dan \textit{clock speed} pada 1400 MHz, yang menghasilkan titik keseimbangan optimal antara stabilitas operasional jangka panjang dan \textit{throughput} inferensi (113,48 \textit{token per second}).
 
-  \item \lipsum[2][7-10]
+  \item Validasi Akurasi dan Presisi RAG: Integrasi sistem \textit{Retrieval-Augmented Generation} (RAG) menggunakan model Qwen3-Embedding (0.6B) menghasilkan akurasi \textit{retrieval} sebesar 80\%, terbukti secara signifikan lebih superior dalam menangkap semantik Bahasa Indonesia dibandingkan model alternatif. Pada lapisan inferensi, model Qwen 3.5 (4B) dengan kuantisasi 4-bit (Q4) ditetapkan sebagai standar karena konsistensinya dalam mengeksekusi \textit{tool calling} (100\% keberhasilan) tanpa menghasilkan halusinasi maupun kebocoran \textit{prompt}, dengan efisiensi \textit{headroom} VRAM yang memadai.
+
+  \item Ketahanan Layanan terhadap Beban Konkuren: Degradasi performa akibat beban konkuren berhasil dimitigasi melalui implementasi kendali trafik ganda berbasis Redis. Batas antrean global ditetapkan secara matematis pada angka 10 untuk menjaga agar waktu tunggu maksimal (108,63 detik) tidak melampaui toleransi \textit{timeout} jaringan (120 detik). Mekanisme \textit{rate limiting} dengan jeda (\textit{cooldown}) 20 detik per pengguna terbukti efektif melakukan \textit{load shedding} (penolakan instan) terhadap anomali beban (\textit{spamming}), sehingga melindungi komputasi GPU dari pemborosan daya secara efisien.
 
 \end{enumerate}
 
-\section{Saran}
-\label{chap:saran}
+\subsection{Saran}
+Berdasarkan hasil pengujian dan kesimpulan yang telah diuraikan, terdapat beberapa keterbatasan dalam penelitian ini yang membuka ruang pengembangan untuk penelitian atau implementasi selanjutnya:
 
-Untuk pengembangan lebih lanjut pada \lipsum[1][1-3] antara lain:
-
-\begin{enumerate}[nolistsep]
-
-  \item Memperbaiki \lipsum[2][1-3]
-
-  \item \lipsum[2][4-6]
-
-  \item \lipsum[2][7-10]
-
+\begin{enumerate}
+    \item Evolusi menuju Orkestrasi Terdistribusi: Blueprint ini dirancang spesifik untuk infrastruktur \textit{single-node} menggunakan Docker Compose guna memaksimalkan perangkat keras \textit{consumer-grade}. Jika institusi memiliki beberapa server fisik tambahan, penelitian selanjutnya disarankan untuk mengevaluasi migrasi lapisan orkestrasi ini menuju Kubernetes (K3s) atau Docker Swarm. Hal ini akan mengaktifkan kapabilitas \textit{Horizontal Pod Autoscaling} (HPA) dan \textit{load balancing} antar-server saat menghadapi beban antrean yang masif.
+    \item \textit{Fine-tuning Model Embedding Khusus Domain Institusi:} Meskipun Qwen3-Embedding menunjukkan tingkat keberhasilan (\textit{Hit Rate}) yang baik pada Bahasa Indonesia, sistem masih mengalami kegagalan penarikan informasi (\textit{miss}) pada terminologi atau prosedur hiper-spesifik kampus. Penelitian selanjutnya dapat berfokus melakukan pelatihan lanjutan (\textit{fine-tuning}) pada model \textit{embedding open-source} menggunakan dataset glosarium, singkatan, dan pedoman akademik spesifik ITS.
+    \item Pengembangan Arsitektur \textit{Multi-Agent}: Sistem saat ini beroperasi dengan mengandalkan satu \textit{agent} tunggal yang menangani seluruh proses penalaran. Untuk menangani alur kerja administratif yang lebih kompleks, pengembangan selanjutnya dapat mengimplementasikan arsitektur \textit{Multi-Agent System}. Pendekatan ini memungkinkan pemisahan peran, misalnya pendelegasian tugas secara spesifik antara \textit{agent} pencari data, \textit{agent} perangkum dokumen, dan \textit{agent} penyaring etika bahasa (\textit{guardrail}), guna meningkatkan akurasi dan keamanan respons.
 \end{enumerate}

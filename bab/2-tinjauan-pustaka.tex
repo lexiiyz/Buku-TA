@@ -1,47 +1,389 @@
 \chapter{TINJAUAN PUSTAKA}
 \label{chap:tinjauanpustaka}
 
-% Ubah bagian-bagian berikut dengan isi dari tinjauan pustaka
+\section{Hasil penelitian/perancangan terdahulu}
 
-Demi mendukung penelitian ini, \lipsum[1][1-5]
+\subsection{Blueprint Orkestrasi On-Premises untuk Sistem RAG}
+ 
+\textbf{Weeger et al. (2026)} \parencite{Weeger2026} dalam studinya \textit{``AI Engineering Blueprint for On-Premises Retrieval-Augmented Generation Systems''} (diterima di ICSA 2026 Poster Track) mengusulkan \textit{blueprint} arsitektur referensi untuk sistem RAG \textit{on-premises} menggunakan model Kruchten 4+1 \textit{view}. Blueprint ini direalisasikan sebagai \textit{stack} Docker Compose tunggal yang mencakup \textit{inference engine} (Ollama), layanan \textit{embedding}, penyimpanan vektor, dan antarmuka pengguna. Weeger et al. secara eksplisit menyatakan bahwa \textit{blueprint} yang tersedia saat ini berfokus pada \textit{cloud deployment} dan kurang memiliki komponen tingkat \textit{enterprise} untuk \textit{on-premises}. 
+ 
+Penelitian ini menjadi acuan arsitektur terdekat dengan SAKAI namun memiliki dua batasan yang signifikan, yaitu tidak menyebut atau membahas lapisan \textit{hypervisor} maupun platform HCI apapun, serta dirancang untuk konteks \textit{enterprise} dengan asumsi infrastruktur yang stabil, bukan infrastruktur \textit{consumer-grade} dengan sumber daya terbatas. SAKAI memperluas kontribusi Weeger et al. dengan menambahkan lapisan virtualisasi Proxmox VE, strategi pengelolaan sumber daya GPU, dan mekanisme ketahanan berbasis Redis yang tidak dibahas dalam \textit{blueprint} tersebut.
+ 
+\subsection{Inferensi LLM pada GPU Consumer-Grade}
+ 
+\textbf{Knoop dan Holtmann (2026)} \parencite{KnoopHoltmann2026} dalam \textit{``Private LLM Inference on Consumer Blackwell GPUs: A Practical Guide for Cost-Effective Local Deployment in SMEs''} melakukan studi \textit{benchmarking} komprehensif terhadap empat model LLM (Qwen3-8B, Gemma3-12B, Gemma3-27B, GPT-OSS-20B) pada GPU \textit{consumer-grade} NVIDIA RTX 5060 Ti, 5070 Ti, dan 5090 menggunakan vLLM sebagai \textit{inference engine}. Studi ini menemukan bahwa \textit{self-hosting} LLM pada perangkat keras \textit{consumer-grade} dapat menghasilkan biaya per juta token 40--200 kali lebih murah dibandingkan layanan \textit{cloud} API, dengan \textit{payback period} perangkat keras di bawah empat bulan pada volume moderat. 
+ 
+Temuan ini memberikan justifikasi ekonomis yang kuat untuk pendekatan \textit{self-hosted} yang diadopsi SAKAI. Namun, penelitian ini bersifat \textit{benchmarking} pada lingkungan \textit{bare-metal} VAST.ai dan tidak membahas orkestrasi multi-layanan (tidak ada Docker Compose \textit{stack}, tidak ada integrasi RAG \textit{end-to-end}, tidak ada lapisan \textit{hypervisor} atau HCI).
+ 
+\subsection{Aksesibilitas Deployment LLM Lokal}
+ 
+\textbf{Udandarao dan Misra (2025)} \parencite{UdandaraoMisra2025} dalam \textit{``Democratizing AI Development: Local LLM Deployment for India's Developer Ecosystem''} melakukan studi empiris terhadap 160 pengembang dan mahasiswa yang menjalankan LLM secara lokal menggunakan Ollama pada GPU RTX 3060 (12 GB). Studi ini melaporkan bahwa \textit{deployment} lokal menghasilkan penghematan biaya sebesar 33\% dibandingkan layanan \textit{cloud} komersial, dengan jumlah iterasi eksperimen dua kali lebih banyak. Penelitian memperkuat argumen aksesibilitas dan otonomi teknis dari pendekatan \textit{self-hosted} untuk institusi dengan anggaran terbatas. 
+ 
+Namun, penelitian ini bersifat studi adopsi berbasis survei dan tidak membahas arsitektur orkestrasi, tidak ada integrasi RAG, manajemen antrian, \textit{hypervisor}, maupun observabilitas sistem dalam skenario yang diujikan.
+ 
+\subsection{Efisiensi Self-Hosting dengan Docker}
+ 
+\textbf{Balatamoghna et al. (2022)} \parencite{Balatamoghna2022} dalam studinya \textit{``Integrated balancing approach for hosting services with optimal efficiency - Self Hosting with Docker''} membuktikan bahwa \textit{self-hosting} menggunakan Docker Swarm pada perangkat keras terbatas mampu memberikan peningkatan kinerja CPU yang optimal dan secara signifikan mengurangi biaya \textit{server}. Penelitian ini menjadi landasan empiris yang memvalidasi efektivitas \textit{containerization} sebagai fondasi teknis orkestrasi layanan pada perangkat keras \textit{consumer-grade}.
+ 
+\subsection{Performa Kontainer untuk Beban Kerja AI}
+ 
+\textbf{Lee, Choi, dan Tak (2025)} \parencite{Lee2025} dalam \textit{``Performance analysis of microVMs and containers for edge computing''} membandingkan kinerja \textit{MicroVM} dan \textit{Container} untuk beban kerja intensif I/O. Hasilnya menunjukkan bahwa kontainer mempertahankan kinerja kompetitif dengan \textit{overhead} CPU lebih rendah dibandingkan solusi virtualisasi penuh. Temuan ini mendukung keputusan desain SAKAI untuk menggunakan Docker sebagai lapisan orkestrasi kontainer di dalam VM Proxmox, bukan sebagai \textit{hypervisor} langsung.
+ 
+\subsection{Infrastruktur Proxmox untuk Sistem Terdistribusi}
+ 
+\textbf{Chebotov et al. (2025)} \parencite{Chebotov2025} dalam 
+\textit{``Development of Infrastructure for BM@N Software Complex''} mendokumentasikan implementasi infrastruktur kompleks berbasis Proxmox VE yang mengintegrasikan VM dan Docker untuk mengelola ekosistem perangkat lunak terdistribusi. Studi ini menekankan keunggulan Proxmox dalam memberikan stabilitas, keandalan operasional, dan kemampuan manajemen infrastruktur terpadu. Temuan ini memperkuat keputusan desain SAKAI untuk memilih Proxmox VE sebagai lapisan \textit{hypervisor} yang mengelola isolasi antara VM beban kerja AI dan CT daemon jaringan.
+ 
+\subsection{Research Gap}
+\label{subsec:researchgap}
+ 
+Berdasarkan tinjauan terhadap seluruh penelitian terdahulu, dapat dipetakan posisi masing-masing pada dua dimensi utama yaitu kategori infrastruktur (\textit{enterprise-grade} dan \textit{consumer-grade}) serta cakupan orkestrasi. Pemetaan ini disajikan pada Tabel \ref{tab:research_gap}.
+ 
+\begin{table}[H]
+\centering
+\caption{Pemetaan Penelitian Terdahulu terhadap Dimensi 
+Infrastruktur dan Orkestrasi}
+\label{tab:research_gap}
+\begin{tabular}{|l|c|c|}
+\hline
+\textbf{Penelitian} & \textbf{Consumer-grade} & 
+    \textbf{Orkestrasi Multi-layanan} \\ \hline
+Weeger et al. (2026) & $\times$ & $\checkmark$ (parsial) \\ \hline
+Knoop \& Holtmann (2026) & $\checkmark$ & $\times$ \\ \hline
+Udandarao \& Misra (2025) & $\checkmark$ & $\times$ \\ \hline
+Balatamoghna et al. (2022) & $\checkmark$ & $\times$ (kontainer saja) \\ \hline
+Chebotov et al. (2025) & $\times$ & $\checkmark$ (parsial) \\ \hline
+\end{tabular}
+\end{table}
+ 
+Dari pemetaan tersebut, teridentifikasi dua \textit{research 
+gap} yang diisi oleh penelitian ini:
+ 
+\begin{enumerate}
+    \item Belum tersedia \textit{blueprint} arsitektur orkestrasi LLM \textit{self-hosted} yang mencakup integrasi \textit{pipeline} RAG, manajemen antrian, dan observabilitas secara terpadu pada infrastruktur \textit{consumer-grade} dengan lapisan virtualisasi. \textit{Blueprint} yang ada (Weeger et al.) dirancang untuk infrastruktur \textit{enterprise-grade} dan tidak membahas lapisan \textit{hypervisor} maupun pengelolaan sumber daya GPU yang terbatas, sementara studi pada \textit{consumer-grade} (Knoop \& Holtmann; Udandarao \& Misra) tidak membahas orkestrasi multi-layanan sama sekali.
+ 
+    \item Belum ada evaluasi empiris mengenai strategi pengelolaan sumber daya GPU (\textit{power limiting} dan \textit{clock speed limiting}) sebagai mekanisme stabilisasi alternatif pada lingkungan \textit{single-node} \textit{consumer-grade} yang tidak dapat di-\textit{scale out} — sebuah tantangan yang tidak dihadapi oleh penelitian berbasis infrastruktur \textit{enterprise} maupun studi \textit{benchmarking} pada GPU kelas \textit{server}.
+\end{enumerate}
 
-\section{Roket Luar Angkasa}
-\label{sec:roketluarangkasa}
+\section{Teori/Konsep Dasar}
 
-% Contoh input gambar
-\begin{figure}[H]
-  \centering
 
-  % Ubah dengan nama file gambar dan ukuran yang akan digunakan
-  \includegraphics[scale=0.35]{gambar/roketluarangkasa.jpg}
+\subsection{Konsep Inti}
 
-  % Ubah dengan keterangan gambar yang diinginkan
-  \caption{Peluncuran roket luar angkasa \emph{Discovery} \parencite{roketluarangkasa}.}
-  \label{fig:roketluarangkasa}
+\subsubsection{Orkestrasi Sistem (System Orchestration)}
+\label{subsec:orkestrasi-sistem}
+
+Dalam konteks rekayasa perangkat lunak modern, orkestrasi (\textit{orchestration}) merujuk pada proses otomatisasi konfigurasi, koordinasi, dan manajemen berbagai komponen atau layanan perangkat lunak agar dapat beroperasi sebagai satu kesatuan sistem yang koheren \cite{deng2024cloudnative}. Berbeda dengan \textit{deployment}sederhana yang hanya berfokus pada penempatan satu unit layanan pada satu lingkungan eksekusi, orkestrasi menangani kompleksitas yang muncul ketika sebuah sistem tersusun dari banyak komponen yang saling bergantung (\textit{interdependent}),di mana kegagalan atau ketidaksesuaian konfigurasi pada satu komponen dapat berdampak berantai (\textit{cascading failure}) terhadap komponen lainnya\cite{soldani2021whatwentwrong}.
+
+Konsep orkestrasi umumnya dioperasionalkan dalam beberapa lapisan abstraksi,bergantung pada granularitas komponen yang dikoordinasikan:
+
+\begin{itemize}
+    \item \textbf{Container orchestration} --- pengelolaan siklus hidup,penjadwalan, dan komunikasi antar kontainer (mis. Docker Compose, Kubernetes)\cite{deng2024cloudnative}.
+    \item \textbf{Infrastructure orchestration} --- penyediaan dan pengaturansumber daya komputasi di tingkat virtualisasi atau \textit{bare-metal}(mis. Proxmox VE, Terraform).
+    \item \textbf{Workflow orchestration} --- pengaturan alur logika bisnis danaliran data antar layanan (mis. n8n, Apache Airflow).
+\end{itemize}
+
+Pada sistem \textit{Large Language Model} (LLM) \textit{self-hosted} khususnya,kebutuhan orkestrasi menjadi semakin krusial karena sifat arsitekturnya yang \textit{inherently} multi-komponen: \textit{inference engine}, basis data vektor untuk RAG, sistem antrian untuk kendali trafik, hingga lapisanobservabilitas harus terintegrasi dan terkoordinasi secara harmonis sebagai bagian dari praktik \textit{Machine Learning Operations} (MLOps)\cite{kreuzberger2023mlops}. Ketiadaan orkestrasi yang tepat berpotens menimbulkan tiga kategori permasalahan yang saling berkaitan, yaitu stabilitas operasional pada sumber daya yang terbatas dan tidak elastis, akurasi respons akibat lemahnya integrasi konteks eksternal, serta ketahanan sistem terhadap lonjakan beban konkuren. Ketiga dimensi tantangan ini menjadi kerangka konseptual yang mendasari rumusan masalah penelitian (lihat Sub-bab 1.2) serta metodologi validasi yang dipaparkan pada Bab IV.
+%-------------- LLM ---------------%
+\subsubsection{Large Language Model}
+\textit{Large Language Model} (LLM) adalah sistem kecerdasan buatan terdepan yang telah merevolusi pemrosesan bahasa alami (\textit{Natural Language Processing}) dan meluas ke berbagai tugas di luar itu \parencite{Naveed2025}. LLM dicirikan oleh skala parameternya yang sangat besar dan \textit{dataset} pelatihan yang masif, memungkinkannya menampilkan kemampuan yang muncul (\textit{emergent abilities}).
+
+LLM beroperasi sebagai model autoregresif, dilatih untuk memprediksi token berikutnya dalam urutan. Keberhasilan model ini terletak pada peningkatan skala parameter yang mencapai puluhan hingga ratusan miliar, serta penggunaan \textit{dataset} yang sangat besar \parencite{Naveed2025}.
+
+\begin{enumerate}
+    \item Skala, Fungsi, dan Kebutuhan Performa: Skala LLM memungkinkan model untuk memiliki \textit{emergent abilities} seperti penalaran (\textit{reasoning}) dan kemampuan belajar dalam konteks (\textit{in-context learning}). Model ini sangat menuntut dari segi komputasi dan memori, membutuhkan sumber daya \textit{hardware} ekstensif (seperti GPU atau TPU) untuk menjalankan proses pelatihan dan inferensi (\textit{inference}) \parencite{Naveed2025}.
+    \item Tantangan dan Efisiensi Inferensi: Biaya komputasi dan energi yang tinggi menjadi hambatan utama. Teknik seperti \textit{quantization} (mengurangi presisi bobot model) digunakan untuk mempertahankan kinerja tinggi sambil mengurangi jejak memori dan biaya komputasi selama fase \textit{serving} \parencite{Naveed2025}.
+\end{enumerate}
+
+%--------------Self Hosted---------------%
+\subsubsection{Self-Hosted Architecture}
+
+\textit{Self-Hosted Architecture} merujuk pada model \textit{deployment} di mana aplikasi, layanan, dan seluruh infrastruktur di-host dan dikelola secara lokal (\textit{on-premise}) atau di bawah kendali langsung organisasi \parencite{Hrgarek2025}, \parencite{Ciancarini2025}.
+
+Motivasi dan Keunggulan \textit{Self-Hosted Architecture}:
+\begin{enumerate}
+    \item Kedaulatan Data (\textit{Data Sovereignty}): Alasan fundamental untuk mengadopsi \textit{self-hosting} adalah kebutuhan untuk mengamankan kontrol atas aset digital. Dengan \textit{self-hosting}, organisasi dapat menjamin data secara fisik tetap berada di infrastruktur mereka, menghindari risiko privasi pada layanan publik \parencite{Hrgarek2025}.
+    \item Otonomi dan Kustomisasi Penuh: Memberikan kontrol mutlak atas lapisan \textit{hardware} dan \textit{software}, memungkinkan kustomisasi kernel atau driver GPU yang sulit dicapai di lingkungan \textit{cloud} standar \parencite{Ciancarini2025}.
+\end{enumerate}
+
+Relevansi Infrastruktur:
+Meskipun \textit{cloud computing} (IaaS) fleksibel, \textit{self-hosted} menyediakan kontrol total atas \textit{bare metal} dan lapisan virtualisasi (Proxmox VE), yang krusial untuk \textit{LLM serving} guna melakukan penyesuaian manajemen daya GPU dan isolasi sumber daya untuk kinerja latensi rendah.
+
+\subsection{Virtualisasi dan Containerization}
+%---------Virtualization------------%
+\subsubsection{Virtualization}
+Virtualisasi adalah teknologi fundamental yang mentransformasi \textit{hardware} menjadi \textit{software} dengan cara memisahkan sumber daya fisik menjadi banyak sumber daya logis \parencite{Khan2023}.
+
+\begin{enumerate}
+    \item Hardware-level Virtualization (Virtual Machine - VM):
+    \textit{Hypervisor} berinteraksi langsung dengan lapisan \textit{hardware} \parencite{Naveed2025}. Terdapat tipe \textit{Hypervisor} Type-1 (Bare-Metal) seperti Proxmox VE yang berjalan langsung di atas hardware fisik, menawarkan isolasi kuat namun dengan \textit{overhead} lebih tinggi dibanding kontainer \parencite{Chebotov2025}.
+    
+    \item OS-level Virtualization (Containerization):
+    Menggunakan satu kernel sistem operasi (\textit{Host OS}) untuk melayani semua \textit{instance} tamu. Kontainer mengeliminasi kebutuhan akan \textit{Guest OS} terpisah, membuat mereka jauh lebih ringan dan memiliki waktu \textit{startup} lebih cepat daripada VM, serta ideal untuk deployment aplikasi mikroservis \parencite{ArunkumarreddyYalate2025}.
+\end{enumerate}
+
+\subsubsection{Proxmox Virtual Environment (Proxmox VE)}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.8\textwidth]{gambar/Bab 2/Proxmox_logo_standard_hex_400px.png}
+    \caption{Proxmox} 
+    \label{fig:logo-proxmox} 
+    \vspace{0.2cm} 
+    \footnotesize % Membuat font sumber sedikit lebih kecil (opsional, tapi umum)
+    Sumber: \cite{ProxmoxDocs} % Hasilnya: Sumber: Dordevic (2022)
 \end{figure}
 
-Roket luar angkasa merupakan \lipsum[1]
+Proxmox VE adalah platform virtualisasi \textit{open-source} yang didesain untuk menjalankan mesin virtual (VM) dan kontainer dalam satu \textit{appliance} terintegrasi. Sebagai \textit{hypervisor} Tipe-1 berbasis Linux, Proxmox VE menggunakan teknologi KVM untuk virtualisasi penuh dan LXC untuk kontainerisasi \parencite{Dordevic2022}.
 
-\emph{Discovery}, Gambar \ref{fig:roketluarangkasa}, merupakan \lipsum[2]
+Pemanfaatan Proxmox VE memberikan optimalisasi sumber daya server yang signifikan, memungkinkan satu unit server fisik menjalankan banyak fungsi (seperti Docker Host, Database, dan Monitoring) secara terisolasi namun efisien \parencite{Ariyanto2023}. Dukungan Proxmox terhadap \textit{PCIe Pass-}\textit{through} menjadi fitur kunci dalam penelitian ini untuk memberikan akses langsung VM terhadap GPU fisik.
 
-\section{Gravitasi}
-\label{sec:gravitasi}
+\subsubsection{Containerization (Docker)}
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.4\textwidth]{gambar/Bab 2/docker-mark-blue.png}
+    \caption{Docker} 
+    \label{fig:logo-docker} 
+    \vspace{0.2cm} 
+    \footnotesize % Membuat font sumber sedikit lebih kecil (opsional, tapi umum)
+    Sumber: \cite{DockerOverview} % Hasilnya: Sumber: Dordevic (2022)
+\end{figure}
+\textit{Containerization} adalah inovasi yang mengubah cara aplikasi dikemas dengan memisahkan aplikasi dari infrastruktur di bawahnya \parencite{DockerRevo}.
 
-Gravitasi merupakan \lipsum[1]
+\begin{itemize}
+    \item Lingkungan Mandiri: Kontainer memiliki sistem file, ruang proses, dan antarmuka jaringan sendiri, menjamin konsistensi aplikasi di berbagai lingkungan (\textit{consistency across environments}) \parencite{DockerOverview}.
+    \item Efisiensi Sumber Daya: Sifatnya yang ringan memungkinkan kepadatan \textit{workload} tinggi pada satu mesin fisik, kunci untuk menghemat biaya dalam arsitektur \textit{self-hosted} \parencite{VIMReview}.
+    \item Docker Compose: Alat orkestrasi lokal untuk mendefinisikan dan menjalankan aplikasi multi-kontainer. Dalam konteks \textit{Proxmox VE}, Docker Compose memungkinkan pengujian tumpukan lengkap (LLM, RAG Database, Monitoring) secara efisien di dalam satu VM, memfasilitasi manajemen siklus hidup aplikasi yang sederhana namun handal \parencite{DockerOverview}.
+\end{itemize}
 
-\subsection{Hukum Newton}
-\label{subsec:hukumnewton}
+\subsection{Optimasi Inferensi dan Memori Konteks} 
+\subsubsection{Retrieval-Augmented Generation (RAG)}
+\textit{Retrieval-Augmented Generation} (RAG) adalah paradigma yang meningkatkan akurasi dan relevansi model bahasa dengan memberikan akses ke data eksternal (dokumen, basis data) selama proses inferensi. Alih-alih hanya mengandalkan pengetahuan yang disimpan dalam bobot model (parametrik), RAG mengambil informasi relevan dan menyuapkannya ke dalam konteks model \parencite{SurveyLLMInference}.
 
-Newton \parencite{newton1687} pernah merumuskan bahwa \lipsum[1]
-Kemudian menjadi persamaan seperti pada persamaan \ref{eq:hukumpertamanewton}.
+Komponen kunci dalam RAG meliputi:
+\begin{itemize}
+    \item Embeddings Model: Mengubah teks menjadi representasi vektor numerik.
+    \item Vector Database: Basis data khusus (seperti PostgreSQL dengan \texttt{pgvector}) untuk menyimpan dan mencari vektor secara efisien berdasarkan kesamaan semantik (\textit{semantic similarity}).
+\end{itemize}
 
-% Contoh pembuatan persamaan
-\begin{equation}
-  \label{eq:hukumpertamanewton}
-  \sum \mathbf{F} = 0\; \Leftrightarrow\; \frac{\mathrm{d} \mathbf{v} }{\mathrm{d}t} = 0.
-\end{equation}
+\subsubsection{Strategi Optimasi Inferensi pada Resource Terbatas}
+Untuk menjalankan LLM pada perangkat keras \textit{consumer-grade}, diperlukan strategi optimasi:
 
-\subsection{Anti Gravitasi}
-\label{subsec:antigravitasi}
+\begin{enumerate}
+    \item Kuantisasi (Quantization): Mengonversi bobot model dari presisi tinggi (FP16) ke presisi rendah (INT4/INT8) untuk mengurangi penggunaan VRAM dan mempercepat \textit{loading}, tanpa penurunan akurasi yang signifikan \parencite{SurveyLLMInference}.
+    \item Manajemen Antrian (Queue Management): Pada lingkungan \textit{single-GPU}, pemrosesan paralel yang berlebihan dapat menyebabkan \textit{crash} atau degradasi performa. Manajemen antrian menggantikan penskalaan horizontal tak terbatas, memastikan setiap permintaan diproses secara sekuensial atau dalam \textit{batch} yang aman sesuai kapasitas daya GPU.
+    \item Power Limiting: Pembatasan daya GPU (Watt) untuk mencegah \textit{transient spikes} yang dapat memicu kegagalan sistem pada \textit{Power Supply Unit} (PSU) standar, menjaga stabilitas operasional jangka panjang.
+\end{enumerate}
 
-Anti gravitasi merupakan \lipsum[1]
+\subsection{Observability dan Monitoring}
+
+\subsubsection{Konsep Observability}
+\textit{Observability} dalam MLOps \textit{self-hosted} sangat krusial untuk validasi kinerja dan manajemen kapasitas. Monitoring berfokus pada pelacakan metrik vital seperti:
+\begin{itemize}
+    \item Latency \& Throughput: Waktu respons dan kecepatan generasi token (token/s).
+    \item Resource Saturation: Penggunaan VRAM dan yang paling kritis dalam penelitian ini, konsumsi daya (\textit{Power Draw}) GPU untuk mencegah \textit{overload}.
+\end{itemize}
+
+\subsubsection{Prometheus dan Grafana}
+
+\begin{figure}[ht]
+    \centering
+    \begin{minipage}[t]{0.45\textwidth}
+        \centering
+        \includegraphics[width=0.5\linewidth]{gambar/Bab 2/prometheus.png} 
+        \caption{Prometheus} 
+        \label{fig:logo-prometheus} 
+        \vspace{0.2cm} 
+        \footnotesize 
+        Sumber: \cite{PrometheusDocs}
+    \end{minipage}
+    \hfill 
+    \begin{minipage}[t]{0.45\textwidth}
+        \centering
+        \includegraphics[width=0.5\linewidth]{gambar/Bab 2/grafana.png} 
+        \caption{Grafana} 
+        \label{fig:logo-grafana} 
+        \vspace{0.2cm} 
+        \footnotesize 
+        Sumber: \cite{GrafanaDocs}
+    \end{minipage}
+\end{figure}
+
+Kombinasi Prometheus (pengumpulan metrik berbasis \textit{pull}) dan Grafana (visualisasi) merupakan standar industri untuk observabilitas \parencite{PrometheusDocs, GrafanaDocs}. Integrasi \textit{GPU Exporter} memungkinkan pemantauan kesehatan perangkat keras secara \textit{real-time}, memberikan data empiris untuk analisis stabilitas sistem di bawah beban.
+
+\subsection{Perangkat Lunak Pendukung}
+
+\subsubsection{Ollama (Local Inference Engine)}
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.3\textwidth]{gambar/Bab 2/ollama.png}
+    \caption{Ollama} 
+    \label{fig:logo-ollama} 
+    \vspace{0.4cm} 
+    \footnotesize
+    Sumber: \cite{Ollama2024}
+\end{figure}
+Ollama adalah kerangka kerja (\textit{framework}) operasional yang dirancang untuk menyederhanakan penyebaran (\textit{deployment}) dan eksekusi Model Bahasa Besar (LLM) secara lokal pada perangkat keras pengguna \parencite{Ollama2024}. Berbeda dengan pendekatan tradisional yang memerlukan konfigurasi manual pustaka \textit{machine learning} yang kompleks (seperti PyTorch atau TensorFlow), Ollama membungkus model ke dalam format standar yang portabel, mirip dengan cara kerja Docker untuk aplikasi.
+
+Dalam arsitektur \textit{self-hosted}, Ollama berfungsi sebagai \textit{Inference Server} yang menangani manajemen memori (VRAM) secara otomatis. Fitur krusial Ollama yang dimanfaatkan dalam penelitian ini adalah kemampuannya untuk melakukan \textit{layer offloading} ke GPU dan menyediakan antarmuka API (\textit{REST API}) yang konsisten. Hal ini memungkinkan integrasi yang mulus dengan orkestrator eksternal dan mendukung mekanisme antrian permintaan (\textit{request queuing}) secara internal tanpa memerlukan middleware tambahan yang berat.
+
+\subsubsection{Arsitektur Model Qwen}
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.4\textwidth]{gambar/Bab 2/qwen.png}
+    \caption{Qwen} 
+    \label{fig:logo-qwen} 
+    \vspace{0.2cm} 
+    \footnotesize
+    Sumber: \cite{Qwen35_2026}
+\end{figure}
+
+Qwen adalah seri model bahasa skala besar yang dikembangkan oleh Alibaba Cloud, dirancang untuk memiliki kinerja tinggi dalam berbagai tugas pemahaman bahasa, penalaran, dan pengkodean \parencite{Qwen35_2026}. Penelitian ini memanfaatkan dua varian dari keluarga Qwen dengan karakteristik arsitektur yang berbeda sebagai model final dan kandidat evaluasi.
+
+\paragraph{Qwen 3 (4B) — Dense Transformer}
+Qwen 3 dibangun di atas fondasi \textit{Dense Transformer} dengan pra-pelatihan menggunakan lebih dari 36 triliun token \parencite{Qwen3TechReport2025}. Model ini mengimplementasikan beberapa optimasi arsitektur modern meliputi \textit{Grouped Query Attention} (GQA) untuk efisiensi KV Cache, \textit{Rotary Positional Embeddings} (RoPE), aktivasi SwiGLU, serta teknik QK-Norm untuk stabilisasi gradien pada konteks panjang hingga 32.768 token. Qwen 3 juga memperluas dukungan multibahasa dari 29 menjadi 119 bahasa, menjadikannya relevan untuk aplikasi berbahasa Indonesia \parencite{Qwen3TechReport2025}.
+
+\paragraph{Qwen 3.5 (4B) — Arsitektur Hibrida}
+Qwen 3.5 (4B) merupakan generasi lanjutan yang melakukan lompatan arsitektur dari \textit{Dense Transformer} menuju model hibrida \parencite{Qwen35_2026}. Model ini mengintegrasikan arsitektur \textit{Gated Delta Networks} (GDN) yang dikombinasikan dengan lapisan \textit{Gated Attention}, dengan susunan 3 lapisan GatedDeltaNet untuk setiap 1 lapisan \textit{Gated Attention} (rasio 3:1). Desain hibrida ini memungkinkan model mendukung konteks native hingga 262.144 token dengan latensi yang lebih efisien dibandingkan \textit{Dense Transformer} murni \parencite{Qwen35_2026}. Pemilihan Qwen 3.5 sebagai model final SAKAI didasarkan pada konsistensinya dalam mengeksekusi \textit{tool calling} untuk pipeline RAG serta kemampuan pemrosesan multibahasa yang kuat, khususnya untuk konteks Bahasa Indonesia
+.
+
+\subsubsection{Model LLM Kandidat Evaluasi}
+\label{subsubsec:kandidat_llm}
+
+Selain Qwen 3.5 sebagai model final, penelitian ini juga mengevaluasi 
+Qwen 3 (sebagaimana dijelaskan pada sub-bab sebelumnya) serta dua 
+arsitektur model kandidat lainnya, yaitu Ministral 3.3 dan Nemotron 3 
+Nano.
+
+
+\paragraph{Ministral 3.3 (3B)}
+Ministral 3.3 adalah model kompak dari Mistral AI yang dikembangkan menggunakan metodologi \textit{knowledge distillation} dari model induk berukuran lebih besar \parencite{MistralAI2024}. Model ini dirancang untuk tugas ekstraksi informasi dengan kapasitas konteks yang besar. Dalam konteks evaluasi sistem SAKAI, Ministral 3.3 diuji sebagai kandidat yang menawarkan efisiensi parameter lebih tinggi (3B) dibandingkan model 4B lainnya, dengan harapan memberikan latensi inferensi yang lebih rendah pada infrastruktur \textit{single-node} yang memiliki keterbatasan daya GPU \parencite{MistralAI2024}.
+
+\paragraph{Nemotron 3 Nano (4B)}
+Nemotron 3 Nano adalah model hibrida dari NVIDIA yang menggabungkan arsitektur \textit{State Space Models} (SSM) Mamba-2 dengan lapisan \textit{Grouped Query Attention} (GQA) dan mekanisme \textit{Mixture of Experts} (MoE) pada jaringan \textit{Feed-Forward}-nya \parencite{NvidiaNemotron2024}. Desain hibrida ini memungkinkan model memproses konteks yang sangat panjang dengan konsumsi memori KV Cache yang lebih efisien dibandingkan \textit{Dense Transformer} konvensional. Model ini diuji dalam penelitian sebagai komparator arsitektur hibrida untuk mengevaluasi apakah keunggulan efisiensi teoritis SSM dapat diterjemahkan ke dalam kinerja \textit{tool calling} yang andal pada sistem RAG \parencite{NvidiaNemotron2024}.
+
+\subsubsection{Model Embedding}
+\label{subsubsec:model_embedding}
+
+Model \textit{embedding} merupakan komponen krusial dalam pipeline \textit{Retrieval-Augmented Generation} (RAG) yang bertugas mengonversi teks menjadi representasi vektor numerik untuk disimpan dan dicari dalam basis data vektor. Penelitian ini mengevaluasi dua arsitektur model \textit{embedding} yang berbeda untuk menentukan pilihan optimal bagi sistem SAKAI.
+
+\paragraph{Qwen3-Embedding (0.6B)}
+Qwen3-Embedding adalah model \textit{embedding} berukuran 600 juta parameter yang dikembangkan oleh Alibaba Cloud sebagai bagian dari ekosistem Qwen \parencite{Qwen3TechReport2025}. Model ini menggunakan arsitektur \textit{dual-encoder} yang memanfaatkan fondasi Qwen 3, memberikannya Pemahaman semantik lintas bahasa yang kuat termasuk Bahasa Indonesia. Ukuran vektor keluarannya adalah 1024 dimensi, yang memberikan representasi semantik yang kaya untuk pencarian dokumen berbasis \textit{cosine similarity}. Keunggulan utama model ini dalam konteks SAKAI adalah kemampuannya memahami nuansa istilah dan frasa dalam Bahasa Indonesia yang tidak selalu dapat ditangkap oleh model \textit{embedding} yang berpusat pada Bahasa Inggris \parencite{Qwen3TechReport2025}.
+
+\paragraph{Nomic-Embed-Text (v1.5)}
+Nomic-Embed-Text adalah model \textit{embedding} berlisensi terbuka (\textit{open-source}) dengan 137 juta parameter yang dikembangkan oleh Nomic AI \parencite{NomicEmbed2024}. Model ini dibangun di atas arsitektur BERT yang diinjeksi dengan optimasi modern seperti RoPE dan \textit{Flash Attention}, mendukung panjang konteks hingga 8.192 token. Nomic-Embed-Text diuji sebagai kandidat alternatif yang lebih ringan dibandingkan Qwen3-Embedding, dengan konsumsi VRAM dan daya yang lebih rendah, untuk mengevaluasi apakah efisiensi komputasinya sebanding dengan akurasi \textit{retrieval} pada dokumen berbahasa Indonesia \parencite{NomicEmbed2024}.
+
+\subsubsection{n8n (Workflow Automation)}
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.4\textwidth]{gambar/Bab 2/n8n_pink+black_logo.png}
+    \caption{n8n} 
+    \label{fig:logo-n8n} 
+    \vspace{0.2cm} 
+    \footnotesize 
+    Sumber: \cite{n8n2024} 
+\end{figure}
+n8n adalah platform otomatisasi alur kerja (\textit{workflow automation}) berbasis \textit{node} yang bersifat \textit{fair-code} dan dapat di-\textit{host} secara mandiri (\textit{self-hosted}) \parencite{n8n2024}. Berbeda dengan layanan otomatisasi berbasis \textit{cloud} (seperti Zapier) yang membatasi jumlah eksekusi dan kontrol data, n8n memungkinkan pengguna untuk menjalankan alur kerja yang kompleks tanpa batasan biaya per-transaksi di infrastruktur lokal.
+
+Dalam penelitian ini, n8n berperan sebagai "Orkestrator Logika" yang menghubungkan antarmuka pengguna (WhatsApp/API), basis pengetahuan (PostgreSQL), dan mesin inferensi (Ollama). Penggunaan n8n meminimalkan kebutuhan penulisan kode \textit{backend} yang repetitif (seperti manajemen \textit{webhook} atau transformasi JSON), sehingga pengembangan fitur \textit{Retrieval-Augmented Generation} (RAG) dapat dilakukan melalui pendekatan visual yang lebih cepat dan mudah dipelihara.
+
+\subsubsection{Redis (\textit{In-Memory Data Store})}
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.4\textwidth]{gambar/Bab 2/redis-logo.png}
+    \caption{Redis}
+    \label{fig:logo-redis}
+    \vspace{0.2cm}
+    \footnotesize
+    Sumber: \cite{RedisDocs}
+\end{figure}
+
+Redis adalah penyimpan struktur data \textit{in-memory} yang bersifat \textit{open-source} dan digunakan sebagai basis data, \textit{cache}, dan \textit{message broker} \parencite{RedisDocs}. Redis menyediakan berbagai struktur data seperti \textit{string}, \textit{hash}, \textit{list}, \textit{set}, dan lainnya, dengan kemampuan menjalankan operasi atomik seperti \textit{increment}, \textit{decrement}, dan pengaturan \textit{Time To Live} (TTL) pada setiap kunci (\textit{key}) yang disimpan \parencite{RedisDocs}.
+
+Dalam arsitektur sistem SAKAI, Redis dimanfaatkan untuk dua peran yang saling komplementer. Pertama, sebagai penyimpan konteks percakapan (\textit{Redis Chat Memory}) yang mencatat riwayat dialog antara pengguna dan agen AI. Kedua, sebagai mesin kendali trafik \textit{real-time} yang mengimplementasikan mekanisme \textit{Global Concurrency Limit} dan \textit{Rate Limiting} melalui operasi \textit{Increment}, \textit{Decrement}, \textit{Get}, dan \textit{Set} pada kunci-kunci bertanda waktu (\textit{TTL-based keys}). Pemilihan Redis untuk fungsi-fungsi ini didasarkan pada kemampuannya memproses operasi dengan latensi sub-milidetik, yang esensial untuk pengambilan keputusan \textit{fail-fast} pada sistem antrian inferensi LLM \parencite{RedisDocs}.
+
+\subsubsection{GOWA (\textit{WhatsApp Gateway})}
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.4\textwidth]{gambar/Bab 2/gowa-logo.png}
+    \caption{GOWA}
+    \label{fig:logo-GOWA}
+    \vspace{0.2cm}
+    \footnotesize
+    Sumber: \cite{GOWA2024}
+\end{figure}
+
+GOWA (\textit{Go WhatsApp Web Multidevice}) adalah implementasi \textit{gateway} WhatsApp berbasis bahasa pemrograman Go yang bersifat \textit{open-source} \parencite{GOWA2024}. Perangkat lunak ini menyediakan antarmuka REST API yang memungkinkan aplikasi eksternal untuk mengirim dan menerima pesan WhatsApp secara programatik melalui mekanisme \textit{webhook}, tanpa memerlukan akses ke WhatsApp Business API resmi yang berbayar.
+
+Dalam sistem SAKAI, GOWA berperan sebagai lapisan antarmuka pengguna (\textit{user interface layer}) yang menjembatani komunikasi antara pengguna akhir di platform WhatsApp dengan \textit{workflow} n8n. Setiap pesan masuk dari pengguna diteruskan oleh GOWA ke \textit{endpoint webhook} n8n melalui HTTP POST, sedangkan respons dari agen AI dikirimkan kembali ke pengguna melalui API GOWA. Pendekatan ini memungkinkan sistem SAKAI untuk beroperasi sepenuhnya di atas infrastruktur \textit{self-hosted} tanpa ketergantungan pada layanan pihak ketiga berbayar untuk saluran komunikasinya \parencite{GOWA2024}.
+
+\subsubsection{ChromaDB sebagai Basis Data Vektor}
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.4\textwidth]{gambar/Bab 2/chromadb.png}
+\caption{ChromaDB}
+\label{fig:logo-chromadb}
+\vspace{0.2cm}
+\footnotesize
+Sumber: \cite{ChromaDocs}
+\end{figure}
+
+Untuk mendukung kapabilitas \textit{Retrieval-Augmented Generation} (RAG), penelitian ini mengimplementasikan ChromaDB. ChromaDB adalah basis data vektor \textit{open-source} yang dirancang secara spesifik untuk menyimpan, mengindeks, dan mengelola data vektor (\textit{embeddings}) secara efisien dalam alur kerja \textit{machine learning} dan \textit{Large Language Models} (LLM) \parencite{Geeks2026Chroma}.
+
+Fitur utama yang dimanfaatkan dalam arsitektur ini meliputi:
+\begin{enumerate}
+\item \textbf{Penyimpanan Embeddings}: Mengelola representasi numerik multidimensi dari dokumen teks yang dihasilkan oleh model \textit{embedding} secara optimal \parencite{Nithya2025Semantic}.
+\item \textbf{Pencarian Kesamaan Vektor}: Mendukung algoritma pencarian tetangga terdekat (\textit{nearest neighbor}) untuk mencocokkan dokumen yang paling relevan dengan kueri pengguna secara semantik dengan latensi rendah \parencite{Nithya2025Semantic}.
+\end{enumerate}
+
+Berbeda dengan solusi basis data hibrida seperti PostgreSQL dengan ekstensi pgvector, ChromaDB beroperasi sebagai basis data spesialis yang ringan. Pemilihan ChromaDB didasarkan pada kemampuannya memberikan konsistensi performa yang tinggi dan waktu kueri yang lebih cepat untuk pencarian semantik spesifik \parencite{Comparative2025Chroma}. Walaupun arsitektur ini membutuhkan pemisahan antara penyimpanan data relasional dan data vektor di dalam infrastruktur \textit{server}, spesialisasi fungsional ini memungkinkan skalabilitas performa subsistem RAG yang lebih baik.
+
+\subsubsection{Sistem Operasi Host (Ubuntu Server)}
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.4\textwidth]{gambar/Bab 2/ubuntu-logo-2022.png}
+    \caption{Ubuntu Server} 
+    \label{fig:logo-ubuntu} 
+    \vspace{0.2cm} 
+    \footnotesize % Membuat font sumber sedikit lebih kecil (opsional, tapi umum)
+    Sumber: \cite{UbuntuServer} % Hasilnya: Sumber: Dordevic (2022)
+\end{figure}
+Ubuntu Server adalah sistem operasi berbasis Linux yang dikembangkan oleh Canonical, dirancang khusus untuk menangani beban kerja server dan lingkungan komputasi awan yang dapat diskalakan \parencite{UbuntuServer}. Penelitian ini memilih varian \textit{Long Term Support} (LTS) sebagai sistem operasi \textit{host} utama di dalam VM Proxmox.
+
+Alasan utama pemilihan Ubuntu Server dibandingkan varian Desktop adalah efisiensi sumber daya. Ubuntu Server beroperasi menggunakan antarmuka baris perintah (\textit{Command Line Interface} - CLI) tanpa memuat lingkungan grafis (\textit{GUI}), sehingga meminimalkan penggunaan RAM dan CPU untuk proses latar belakang \parencite{UbuntuServer}. Penghematan sumber daya ini krusial dalam arsitektur \textit{self-hosted} agar kapasitas memori dapat dialokasikan secara maksimal untuk proses inferensi LLM dan basis data vektor.
+
+\subsubsection{NGINX (Reverse Proxy)}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.4\textwidth]{gambar/Bab 2/nginx_2.png}
+    \caption{Nginx} 
+    \label{fig:logo-nginx} 
+    \vspace{0.2cm} 
+    \footnotesize % Membuat font sumber sedikit lebih kecil (opsional, tapi umum)
+    Sumber: \cite{NGINX} % Hasilnya: Sumber: Dordevic (2022)
+\end{figure}
+NGINX adalah server HTTP dan \textit{reverse proxy} berkinerja tinggi 
+yang dikenal karena arsitekturnya yang digerakkan oleh peristiwa 
+(\textit{event-driven}) dan asinkron \parencite{NGINX}.
+
+NGINX dikonfigurasi sebagai gerbang utama yang memetakan nama domain ke porta layanan spesifik yang berjalan pada kontainer Docker di dalam VM. Selain itu, NGINX dikonfigurasikan bersama Certbot untuk menerbitkan dan mengelola sertifikat SSL/TLS secara otomatis guna menjamin enkripsi HTTPS (\textit{End-to-End Encryption}) pada seluruh aliran data antara pengguna dan layanan SAKAI \parencite{NGINX}.
+
+\subsubsection{Cloudflare Tunnel (Akses Aman)}
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.4\textwidth]{gambar/Bab 2/CF-Logo 1.png}
+    \caption{Cloudflare} 
+    \label{fig:logo-cloudflare} 
+    \vspace{0.4cm} 
+    \footnotesize % Membuat font sumber sedikit lebih kecil (opsional, tapi umum)
+    Sumber: \cite{CloudflareTunnel} % Hasilnya: Sumber: Dordevic (2022)
+\end{figure}
+Cloudflare Tunnel (sebelumnya dikenal sebagai Argo Tunnel) adalah solusi keamanan jaringan yang memungkinkan server lokal diekspos ke internet publik tanpa perlu membuka \textit{inbound ports} pada firewall router \parencite{CloudflareTunnel}. Layanan ini bekerja dengan menjalankan proses \textit{daemon} ringan (\texttt{cloudflared}) pada server lokal yang membuat terowongan keluar (\textit{outbound-only}) yang terenkripsi ke jaringan global Cloudflare.
+
+Teknologi ini sangat esensial untuk skenario \textit{self-hosting} di lingkungan perumahan atau laboratorium kampus yang sering kali berada di belakang NAT (\textit{Network Address Translation}) dan tidak memiliki alamat IP publik statis. Selain memberikan kemudahan akses, Cloudflare Tunnel juga memberikan lapisan keamanan tambahan dengan menyembunyikan alamat IP asli server dan melindungi sistem dari serangan DDoS langsung \parencite{CloudflareTunnel}.
+
+\subsubsection{Manajemen Antrean dan Hukum Little (\textit{Little's Law})}
+
+Dalam sistem komputasi dengan sumber daya pemrosesan yang terbatas dan tidak elastis (seperti \textit{single-node} GPU), ketiadaan mekanisme kendali trafik dapat menyebabkan kelebihan beban antrean dan memicu \textit{timeout} pada sisi klien. Oleh karena itu, pendekatan rekayasa antrean diperlukan untuk memprediksi kapasitas maksimal sistem secara matematis \cite{jain1991art}.
+
+Hukum Little (\textit{Little's Law}) adalah teorema fundamental dalam teori antrean yang mendefinisikan hubungan antara kapasitas item dalam sistem, tingkat kedatangan, dan waktu tunggu rata-rata \cite{little1961proof}. Dalam konteks arsitektur proksi jaringan yang memiliki batasan \textit{timeout} absolut (seperti durasi 120 detik pada Cloudflare), prinsip ini dapat diadaptasi untuk merumuskan ambang batas antrean konkuren (\textit{concurrency limit}) maksimal sebelum koneksi jaringan diputus secara sepihak. Sebagai implementasi praktisnya, integrasi operasi berbasis \textit{Time To Live} (TTL) pada basis data \textit{in-memory} (seperti Redis) digunakan untuk menegakkan pembatasan laju (\textit{rate limiting}) guna melindungi sistem dari eksploitasi beban di luar batas matematis tersebut.

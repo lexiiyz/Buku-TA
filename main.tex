@@ -1,6 +1,6 @@
 % Judul dokumen
 \title{Buku Tugas Akhir ITS}
-\author{Musk, Elon Reeve}
+\author{Renanda, Raditya Rakha}
 
 % Pengaturan ukuran teks dan bentuk halaman dua sisi
 \documentclass[12pt,twoside]{report}
@@ -14,6 +14,10 @@
 % Pengaturan detail pada file PDF
 \usepackage[pdfauthor={\@author},bookmarksnumbered,pdfborder={0 0 0}]{hyperref}
 
+\setlength{\intextsep}{12pt plus 2pt minus 2pt} % Jarak di atas dan bawah gambar [H]
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\belowcaptionskip}{0pt} % Menghilangkan gap setelah caption
+
 % Pengaturan jenis karakter
 \usepackage[utf8]{inputenc}
 
@@ -21,13 +25,14 @@
 \usepackage[table,xcdraw]{xcolor}
 
 % Pengaturan kutipan artikel
-\usepackage[style=apa, backend=biber]{biblatex}
+\usepackage[style=ieee, backend=biber]{biblatex}
 
 % Package lainnya
 \usepackage{changepage}
 \usepackage{enumitem}
 \usepackage{eso-pic}
 \usepackage{txfonts} % Font times
+\usepackage{amssymb}
 \usepackage{etoolbox}
 \usepackage{graphicx}
 \usepackage{lipsum}
@@ -35,6 +40,14 @@
 \usepackage{tabularx}
 \usepackage{wrapfig}
 \usepackage{float}
+\usepackage{xltabular}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{setspace}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage[T1]{fontenc}
 
 % Definisi untuk "Hati ini sengaja dikosongkan"
 \patchcmd{\cleardoublepage}{\hbox{}}{
@@ -89,11 +102,14 @@
 \titleformat{\chapter}[display]{\bfseries\Large}{BAB \centering\Roman{chapter}}{0ex}{\vspace{0ex}\centering}
 \titleformat{\section}{\bfseries\large}{\MakeUppercase{\thesection}}{1ex}{\vspace{1ex}}
 \titleformat{\subsection}{\bfseries\large}{\MakeUppercase{\thesubsection}}{1ex}{}
-\titleformat{\subsubsection}{\bfseries\large}{\MakeUppercase{\thesubsubsection}}{1ex}{}
+\titleformat{\subsubsection}{\bfseries\normalsize}{\MakeUppercase{\thesubsubsection}}{1ex}{}
 \titlespacing{\chapter}{0ex}{0ex}{4ex}
 \titlespacing{\section}{0ex}{1ex}{0ex}
 \titlespacing{\subsection}{0ex}{0.5ex}{0ex}
 \titlespacing{\subsubsection}{0ex}{0.5ex}{0ex}
+
+\setcounter{secnumdepth}{4}
+\setcounter{tocdepth}{4}
 
 \input{pustaka/variables.tex}
 
@@ -123,6 +139,17 @@
   tabsize=2,
 }
 \lstset{style=codestyle}
+
+\newcommand{\cloudflared}{\texttt{cloud\-flared}}
+\newcommand{\consumergrade}{\textit{con\-sum\-er-grade}}
+\newcommand{\ollamakvcache}{\texttt{OLLA\-MA\_KV\_CA\-CHE\_TYPE\-=q4\_0}}
+\newcommand{\ollamaflash}{\texttt{OLLA\-MA\_FLASH\_ATTEN\-TION\-=1}}
+\newcommand{\ollamakeepalive}{\texttt{OLLA\-MA\_KEEP\_ALIVE\-=-1}}
+\newcommand{\mathbound}{\texttt{Math\-.\-max(0, Numb\-er(\$json\-.\-proper\-ty\-Name) - 1)}}
+\newcommand{\ollamaparalel}{\texttt{OLLA\-MA\_NUM\_PA\-RA\-LLEL=1}}
+\newcommand{\nvidiasmi}{\texttt{nvi\-dia\-smi}}
+
+\raggedbottom
 
 % Isi keseluruhan dokumen
 \begin{document}
