@@ -18,3 +18,8 @@
 !*.yaml
 !*.yml
 !*.json
+!*.png
+!*.jpg
+!*.jpeg
+!*.pdf
+
